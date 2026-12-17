@@ -1,8 +1,16 @@
-# 验证记录（2.5.1）
+# 验证记录（2.5.2）
 
 环境：Debian 12 容器（x86_64），.NET SDK `8.0.404`，JDK 21（`/opt/java`），Android SDK platform 36 / build-tools 35.0.0，Android 16 (API 36) x86_64 模拟器（`emulator-5554`），Node.js 22，git 2.39.5。当前容器没有 Windows 桌面会话，Windows WPF 客户端由 GitHub Actions `windows-latest` 真实 Windows Runner 编译并运行 `net8.0` + `net48` 单元测试；本机执行跨平台编译与发布。
 
-## 0. Windows 字号缩小与整体紧凑化（2.5.1）
+## 0. Windows 恢复默认字号（2.5.2）
+
+- **默认字号**：窗体使用 `SystemFonts.MessageBoxFont`；标题、主/次状态、指标数值、主/次按钮、Hosts 状态等不再显式设置字号，统一继承 WinForms 默认字体，仅保留必要 `FontStyle.Bold` 强调。
+- **布局适配**：说明文字、Hosts 元信息、路径标签和更新文本高度按默认字号微调，保留 820×620 窗口与紧凑间距。
+- **本地测试**：`./scripts/test.sh` 通过（`net8.0` 16 项测试 + `net48` WinForms 编译 + Android JS 语法检查）。
+- **Windows 打包**：`SKIP_ANDROID=1 ./scripts/build.sh` 生成 `dist/GitHubGreen-2.5.2-windows-amd64/GitHubGreen-2.5.2.exe`（162,816 bytes）与 `dist/GitHubGreen-2.5.2-windows-amd64.zip`（107,574 bytes，SHA-256 `bf972b65ed4f8e24d2245cd296f08264ab9d7ca76acb7920529e328c441732cf`）。
+- **未在本容器执行**：真实 Windows 下默认字体的实际渲染与 DPI 缩放需在 Windows 上人工确认。
+
+## 1. Windows 字号缩小与整体紧凑化（2.5.1）
 
 - **字号调整**：WinForms 窗体基准字体由 9pt 下调为 8.25pt；标题 14→11.5pt、主状态标题 15→11.5pt、指标数值 13→10pt、主按钮 11→9.5pt，按钮/副标题/说明/状态栏继承基础字号。
 - **紧凑布局**：默认窗口 880×680 → 820×620、最小 740×560 → 700×520；GroupBox 内边距、按钮最小高度与内边距、行间距、恢复备份下拉宽度、优选线路列表高度及说明标签高度按新字号收紧。

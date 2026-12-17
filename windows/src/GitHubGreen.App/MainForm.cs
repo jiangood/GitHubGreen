@@ -77,7 +77,7 @@ public sealed class MainForm : Form
         Height = 620;
         MinimumSize = new Size(700, 520);
         StartPosition = FormStartPosition.CenterScreen;
-        Font = new Font(SystemFonts.MessageBoxFont.FontFamily, 8.25f);
+        Font = SystemFonts.MessageBoxFont;
         AutoScaleMode = AutoScaleMode.Dpi;
         try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
 
@@ -148,7 +148,7 @@ public sealed class MainForm : Form
 
     // ------------------------------------------------------------------ layout
 
-    private Font UiFont(float size, FontStyle style = FontStyle.Regular) => new Font(Font.FontFamily, size, style);
+    private Font UiFont(FontStyle style = FontStyle.Regular) => new Font(Font, style);
 
     private static Label MakeLabel(string text, bool autoSize = true, ContentAlignment align = ContentAlignment.MiddleLeft)
     {
@@ -256,14 +256,14 @@ public sealed class MainForm : Form
         top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
         top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
-        var titleLabel = new Label { Text = "GitHubGreen", Font = UiFont(11.5f, FontStyle.Bold), AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 0, 6, 0) };
+        var titleLabel = new Label { Text = "GitHubGreen", Font = UiFont(FontStyle.Bold), AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 0, 6, 0) };
         _versionLabel.AutoSize = true;
         _versionLabel.ForeColor = SystemColors.GrayText;
         _versionLabel.Anchor = AnchorStyles.Left;
         _versionLabel.Margin = new Padding(0, 0, 10, 0);
         var subtitleLabel = new Label { Text = "Windows · Hosts 加速", ForeColor = SystemColors.GrayText, AutoSize = true, Anchor = AnchorStyles.Left };
         _topStatusLabel.AutoSize = true;
-        _topStatusLabel.Font = UiFont(Font.Size, FontStyle.Bold);
+        _topStatusLabel.Font = UiFont(FontStyle.Bold);
         _topStatusLabel.Anchor = AnchorStyles.Right;
         _topStatusLabel.Text = "● 未加速";
 
@@ -282,14 +282,14 @@ public sealed class MainForm : Form
         var mainGroup = MakeGroup("Hosts 加速");
         var mainContent = MakeStack();
         _statusHeadline.Text = "尚未开启 Hosts 加速";
-        _statusHeadline.Font = UiFont(11.5f, FontStyle.Bold);
+        _statusHeadline.Font = UiFont(FontStyle.Bold);
         AddRow(mainContent, _statusHeadline);
-        AddRow(mainContent, MakeWrappedLabel("点击「一键加速」自动优选线路并写入系统 Hosts；仅替换 GitHubGreen 标记区块，修改前自动备份，不启动代理、不修改 Git。", 36));
+        AddRow(mainContent, MakeWrappedLabel("点击「一键加速」自动优选线路并写入系统 Hosts；仅替换 GitHubGreen 标记区块，修改前自动备份，不启动代理、不修改 Git。", 38));
 
         _btnToggle.Text = "一键加速";
         _btnToggle.MinimumSize = new Size(132, 32);
         _btnToggle.Padding = new Padding(12, 3, 12, 3);
-        _btnToggle.Font = UiFont(Font.Size + 1.25f, FontStyle.Bold);
+        _btnToggle.Font = UiFont(FontStyle.Bold);
         _btnToggle.Click += BtnToggle_Click;
         _btnSecondary.Text = "仅测速";
         _btnSecondary.MinimumSize = new Size(96, 32);
@@ -321,7 +321,7 @@ public sealed class MainForm : Form
         var hostsContent = MakeStack();
         _hostsStatusLabel.Text = "● 未写入";
         _hostsStatusLabel.AutoSize = true;
-        _hostsStatusLabel.Font = UiFont(Font.Size, FontStyle.Bold);
+        _hostsStatusLabel.Font = UiFont(FontStyle.Bold);
         _hostsStatusLabel.Margin = new Padding(0, 0, 10, 0);
         _hostsBadgeLabel.AutoSize = true;
         _hostsBadgeLabel.ForeColor = SystemColors.GrayText;
@@ -372,12 +372,12 @@ public sealed class MainForm : Form
         _hostsMetaLabel.Text = "当前未写入 Hosts；点击「一键加速」后生效。";
         _hostsMetaLabel.ForeColor = SystemColors.GrayText;
         _hostsMetaLabel.AutoSize = false;
-        _hostsMetaLabel.Height = 20;
+        _hostsMetaLabel.Height = 22;
         _hostsMetaLabel.Dock = DockStyle.Fill;
         _hostsMetaLabel.TextAlign = ContentAlignment.TopLeft;
         _hostsMetaLabel.Margin = new Padding(0, 0, 0, 4);
         AddRow(hostsContent, _hostsMetaLabel);
-        var hostsNote = MakeWrappedLabel("仅替换 # GitHubGreen Start/End 标记区块，外部内容逐字节保留；修改前自动备份（最多 30 份）。", 28);
+        var hostsNote = MakeWrappedLabel("仅替换 # GitHubGreen Start/End 标记区块，外部内容逐字节保留；修改前自动备份（最多 30 份）。", 32);
         hostsNote.ForeColor = SystemColors.GrayText;
         AddRow(hostsContent, hostsNote);
         hostsGroup.Controls.Add(hostsContent);
@@ -398,7 +398,7 @@ public sealed class MainForm : Form
         _routesEmptyLabel.Text = "还没有测速结果，点击「一键加速」或「仅测速」。";
         _routesEmptyLabel.ForeColor = SystemColors.GrayText;
         _routesEmptyLabel.AutoSize = false;
-        _routesEmptyLabel.Height = 20;
+        _routesEmptyLabel.Height = 22;
         _routesEmptyLabel.Dock = DockStyle.Fill;
         _routesEmptyLabel.TextAlign = ContentAlignment.TopLeft;
         _routesEmptyLabel.Margin = new Padding(0, 0, 0, 4);
@@ -430,7 +430,7 @@ public sealed class MainForm : Form
         var updateContent = MakeStack();
         _updateText.Text = $"通过 GitHub Release 提供 Windows 更新下载地址 · 当前版本 v{AppInfo.Version}";
         _updateText.AutoSize = false;
-        _updateText.Height = 92;
+        _updateText.Height = 100;
         _updateText.Dock = DockStyle.Fill;
         _updateText.TextAlign = ContentAlignment.TopLeft;
         _updateText.Margin = new Padding(0, 0, 0, 4);
@@ -482,7 +482,7 @@ public sealed class MainForm : Form
         dataRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         _pathDataLabel.Text = "数据目录：";
         _pathDataLabel.AutoSize = false;
-        _pathDataLabel.Height = 32;
+        _pathDataLabel.Height = 34;
         _pathDataLabel.Dock = DockStyle.Fill;
         _pathDataLabel.TextAlign = ContentAlignment.MiddleLeft;
         var dataButtons = new FlowLayoutPanel
@@ -542,7 +542,7 @@ public sealed class MainForm : Form
         var titleLabel = new Label { Text = title, ForeColor = SystemColors.GrayText, AutoSize = true, Margin = new Padding(0, 0, 0, 2) };
         valueLabel.Text = valueText;
         valueLabel.AutoSize = true;
-        valueLabel.Font = new Font(SystemFonts.MessageBoxFont.FontFamily, 10f, FontStyle.Bold);
+        valueLabel.Font = new Font(valueLabel.Font, FontStyle.Bold);
         valueLabel.Margin = new Padding(0, 0, 0, 2);
         panel.Controls.Add(titleLabel, 0, 0);
         panel.Controls.Add(valueLabel, 0, 1);
