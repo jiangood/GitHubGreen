@@ -94,6 +94,14 @@ ok  	githubgreen	0.012s
 
 `release.yml` 的密钥处理：内置演示密钥 `android/keystore/githubgreen.jks`/`keystore.properties` 随仓库提交，零配置即可签名；若配置了 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEYSTORE_ALIAS`、`ANDROID_KEY_PASSWORD` 四个 Secrets，工作流会用 Secrets 覆盖密钥文件与属性。发布使用 `softprops/action-gh-release@v2` 与 `GITHUB_TOKEN`（`contents: write`），将三个产物与 `SHA256SUMS.txt` 附加到 GitHub Release。
 
+
+## 5.1 GitHub 托管 Runner 实际发布与自动升级实测
+
+- 公开仓库：<https://github.com/jiangood/GitHubGreen>；最终提交 `a9d7144`，标签 `v1.1.0`。
+- GitHub Actions 实际运行：`CI`（main，run 49947801159）成功；`Release`（v1.1.0，run 49947806160）成功，耗时约 1 分 29 秒，完成 Android SDK 安装、内置/Secrets 签名密钥步骤、Linux/Windows/Android 构建、校验和验证及 GitHub Release 发布。
+- GitHub Release v1.1.0 已公开，附件：`GitHubGreen-1.1.0-linux-amd64.tar.gz`、`GitHubGreen-1.1.0-windows-amd64.zip`、`GitHubGreen-1.1.0-android.apk`、`SHA256SUMS.txt`；可在 Actions 页面看到构建日志。
+- **自动升级端到端实测**：用当前源码以 `-ldflags "-X main.version=1.0.0"` 构建旧版本二进制放入独立目录，启动并开启本地代理后调用 `POST /api/update/check`：返回 `latestVersion=1.1.0, hasUpdate=true, assetName=GitHubGreen-1.1.0-linux-amd64.tar.gz, state=available`；调用 `POST /api/update/apply`：从 GitHub Release 下载该资产，按发布附件 `SHA256SUMS.txt` 校验 SHA-256，解压并替换可执行文件，返回 `state=installed, canRestart=true`；随后执行被替换后的二进制 `version` 输出 `GitHubGreen 1.1.0`，证明「检查 → 下载 Release 资产 → 校验 → 安装」全链路有效。
+
 ## 6. 限制与未执行项
 
 - Windows 两个 exe 为交叉编译产物，已检查 PE 头、CUI/GUI 子系统、`.rsrc` 资源与版本字符串；未在真实 Windows 桌面运行托盘 UI、UAC 提权与资源管理器流程。
@@ -101,12 +109,12 @@ ok  	githubgreen	0.012s
 - Android 的「自定义镜像保存」与「打开下载完成文件」桥接方法与桌面逻辑一致，但未在模拟器中逐项点击；其余核心路径（测速、DNS 加速、转发、前台保活、后台持续、停止恢复、镜像下载落盘）均已实测。
 - GitHub 托管 Runner 上的实际工作流执行需推送到远端仓库后触发；本地已完成同步骤的干净环境模拟。
 
-## 7. 产物校验值（SHA-256，2026-12-17 最终构建）
+## 7. GitHub Release v1.1.0 产物校验值（SHA-256）
 
 ```text
-8167c24841b8b317d3717b6af79ae7f7779b266b30098dbefa38580b040e3b6b  GitHubGreen-1.0.0-linux-amd64.tar.gz
-58ae04449838a161bcca92730fd75b7b6175638b48cb2a36b7513aa2cee44a94  GitHubGreen-1.0.0-windows-amd64.zip
-197e44159bd2e6b68e84d2b9089a7fcd52991b90f444b2f532fc43c85967bfb7  GitHubGreen-1.0.0-android.apk
+f461b8096fd1fe2b9658a54aa200ffbefdee47eb19ce95d52cc090eea0af8f2d  GitHubGreen-1.1.0-linux-amd64.tar.gz
+5588ea1661ccda3a9e359342a8c8a23a7b76c3138eefe774f313227e964a417a  GitHubGreen-1.1.0-windows-amd64.zip
+a1cad94916f6a0015fae11592f579279d0e5537a16949b6a637c6412df237187  GitHubGreen-1.1.0-android.apk
 ```
 
-`cd dist && sha256sum -c SHA256SUMS.txt` 三项均为 `OK`。最终 Android APK 为 `versionCode=10000`、`versionName=1.0.0`，已重新安装到模拟器验证可正常启动。
+以上为 GitHub Release 附件中的 `SHA256SUMS.txt` 实际内容；Release 页面：<https://github.com/jiangood/GitHubGreen/releases/tag/v1.1.0>。

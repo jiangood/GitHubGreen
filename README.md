@@ -36,6 +36,12 @@ GitHubGreen 把「线路优选、本地智能代理、Git 自动加速、Hosts �
 | 绿色便携 | 桌面端单文件、无运行时依赖；默认数据目录为程序旁 `GitHubGreen-data/`，不可写时回退用户配置目录。Android 使用系统标准安装与 MediaStore 下载目录。 |
 | 本地安全 | 控制台与代理只监听 `127.0.0.1`；校验 Host 头；修改类 API 要求 `X-GitHubGreen: 1` 头防 CSRF；无 CORS；CSP 禁止内联脚本；镜像转换拒绝携带账号/Token 的链接。 |
 
+## 自动升级（GitHub Release 产物）
+
+- **桌面端（Windows / Linux）**：启动时自动检查，也可在页面底部设置区点「检查更新」。检查通过 GitHub API 读取公开仓库 `jiangood/GitHubGreen` 的最新 Release；若有新版本，按钮变为「下载并安装」：下载对应平台的 Release 资产（`GitHubGreen-<版本>-<os>-<arch>.tar.gz|zip`），使用 Release 附件 `SHA256SUMS.txt` 校验 SHA-256，解压并替换当前可执行文件。安装完成后出现「立即重启」，自动以新版本重新启动。
+- **Android 端**：应用启动时后台检查最新 Release，发现更高版本且存在 `-android.apk` 资产时，顶部显示「发现新版本 vX」提示与「下载更新」按钮；点击通过浏览器下载 GitHub Release 中的签名 APK，直接覆盖安装即可保留数据与设置（使用同一签名密钥）。
+- 更新源固定为 GitHub Release 资产，不依赖任何额外的更新服务器或本地上传。
+
 ## 获取与运行
 
 构建产物位于 `dist/`：
