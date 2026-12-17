@@ -1,14 +1,18 @@
 # build output and local runtime data
 /dist/
 GitHubGreen-data/
-github-green
-github-green.exe
-*.test
-*.out
+*.user
+.vs/
+Thumbs.db
+.DS_Store
+
+# .NET build output
+windows/**/bin/
+windows/**/obj/
+
+# Android build output
 android/.gradle/
+android/.kotlin/
 android/build/
 android/app/build/
 android/local.properties
-.DS_Store
-Thumbs.db
-android/.kotlin/

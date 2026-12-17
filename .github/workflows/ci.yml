@@ -14,43 +14,30 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  desktop:
-    name: Desktop tests & packages (Go)
-    runs-on: ubuntu-latest
+  windows:
+    name: Windows C# tests & build
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-dotnet@v4
         with:
-          go-version: '1.23.x'
-          cache: true
+          dotnet-version: '8.0.x'
 
-      - name: Install test tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y dbus zip unzip >/dev/null
-
-      - name: Unit tests, race detector, tray D-Bus test & cross builds
+      - name: Core tests, WPF compile
+        shell: bash
         run: ./scripts/test.sh
 
-      - name: Build Linux/Windows packages
-        run: SKIP_ANDROID=1 ./scripts/build.sh
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: desktop-packages-${{ github.run_number }}
-          retention-days: 7
-          if-no-files-found: error
-          path: |
-            dist/GitHubGreen-*-linux-amd64.tar.gz
-            dist/GitHubGreen-*-windows-amd64.zip
-            dist/SHA256SUMS.txt
-
-  android:
-    name: Android release build
+  package:
+    name: Windows package + Android release build
+    needs: windows
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
 
       - uses: actions/setup-java@v4
         with:
@@ -83,14 +70,23 @@ jobs:
           key: gradle-${{ runner.os }}-${{ hashFiles('android/**/*.gradle*', 'android/gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: gradle-${{ runner.os }}-
 
-      - name: Build signed release APK
+      - name: Build Windows zip, Android APK and checksums
         env:
           ANDROID_ONLINE: '1'
-        run: ./scripts/build-android.sh
+        run: ./scripts/build.sh
+
+      - name: Verify checksums
+        run: |
+          cd dist
+          sha256sum -c SHA256SUMS.txt
+          ls -lh GitHubGreen-*
 
       - uses: actions/upload-artifact@v4
         with:
-          name: android-apk-${{ github.run_number }}
+          name: githubgreen-packages-${{ github.run_number }}
           retention-days: 7
           if-no-files-found: error
-          path: dist/GitHubGreen-*-android.apk
+          path: |
+            dist/GitHubGreen-*-windows-amd64.zip
+            dist/GitHubGreen-*-android.apk
+            dist/SHA256SUMS.txt

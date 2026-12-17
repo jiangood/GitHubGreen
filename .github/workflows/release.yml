@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: '发布版本号（例如 1.0.0）'
+        description: '发布版本号（例如 2.0.0）'
         required: true
-        default: '1.0.0'
+        default: '2.0.0'
 
 permissions:
   contents: write
@@ -37,7 +37,7 @@ jobs:
           fi
           VERSION="${VERSION#v}"
           if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$ ]]; then
-            echo "非法版本号: $VERSION（示例: 1.0.0 或 1.1.0-beta.1）" >&2
+            echo "非法版本号: $VERSION（示例: 2.0.0 或 2.1.0-beta.1）" >&2
             exit 1
           fi
           printf '%s\n' "$VERSION" > VERSION
@@ -45,10 +45,9 @@ jobs:
           echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-dotnet@v4
         with:
-          go-version: '1.23.x'
-          cache: true
+          dotnet-version: '8.0.x'
 
       - uses: actions/setup-java@v4
         with:
@@ -72,10 +71,10 @@ jobs:
           yes | "$SDKM" --licenses >/dev/null || true
           "$SDKM" "platforms;android-36" "build-tools;35.0.0" "platform-tools" >/dev/null
 
-      - name: Install build tools
+      - name: Install archive tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y zip unzip dbus gcc-mingw-w64-x86-64 >/dev/null
+          sudo apt-get install -y zip unzip >/dev/null
 
       - name: Cache Gradle wrapper & dependencies
         uses: actions/cache@v4
@@ -110,7 +109,10 @@ jobs:
             test -f android/keystore/keystore.properties
           fi
 
-      - name: Build & package all artifacts
+      - name: Test C# Core & WPF compile
+        run: ./scripts/test.sh
+
+      - name: Build Windows zip, Android APK and checksums
         env:
           ANDROID_ONLINE: '1'
         run: ./scripts/build.sh
@@ -133,7 +135,6 @@ jobs:
           prerelease: ${{ contains(steps.version.outputs.version, '-') }}
           fail_on_unmatched_files: true
           files: |
-            dist/GitHubGreen-${{ steps.version.outputs.version }}-linux-amd64.tar.gz
             dist/GitHubGreen-${{ steps.version.outputs.version }}-windows-amd64.zip
             dist/GitHubGreen-${{ steps.version.outputs.version }}-android.apk
             dist/SHA256SUMS.txt

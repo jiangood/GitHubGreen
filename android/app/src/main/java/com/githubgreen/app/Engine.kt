@@ -14,7 +14,14 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 object Engine {
-    const val VERSION = "1.0.0"
+    // Reflects the installed APK's versionName (set from repository VERSION or -PversionName).
+    val VERSION: String
+        get() = try {
+            val ctx = appContext
+            if (ctx == null) "2.0.0" else ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "2.0.0"
+        } catch (_: Exception) {
+            "2.0.0"
+        }
 
     @Volatile
     internal var appContext: Context? = null

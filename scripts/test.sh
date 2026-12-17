@@ -1,42 +1,31 @@
 #!/usr/bin/env bash
-# Static checks, unit tests (including race detector) and cross-build checks.
-# For the live end-to-end test (needs network), run: scripts/e2e.sh
+# Build checks and unit tests for the Windows C# client and its Core library.
+# Runs on Linux (cross-targeted WPF compile) and on Windows (real target).
 set -euo pipefail
+
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
-GO="${GO:-go}"
 VERSION="$(tr -d '[:space:]' < VERSION)"
-
-echo "==> gofmt"
-UNFORMATTED="$(gofmt -l *.go)"
-if [[ -n "$UNFORMATTED" ]]; then
-  echo "以下文件未执行 gofmt: $UNFORMATTED" >&2
+DOTNET="${DOTNET:-$(command -v dotnet || true)}"
+if [[ -z "$DOTNET" && -x "${HOME}/tools/dotnet/dotnet" ]]; then
+  DOTNET="${HOME}/tools/dotnet/dotnet"
+fi
+if [[ -z "$DOTNET" || ! -x "$DOTNET" ]]; then
+  echo "缺少 .NET 8 SDK：请安装 dotnet 或用 DOTNET=/path/to/dotnet 指定。" >&2
   exit 1
 fi
 
-echo "==> go vet (linux + windows)"
-"$GO" vet ./...
-GOOS=windows GOARCH=amd64 CGO_ENABLED=0 "$GO" vet ./...
+echo "==> dotnet test (Core 单元测试)"
+"$DOTNET" test "$ROOT/windows/tests/GitHubGreen.Core.Tests/GitHubGreen.Core.Tests.csproj" \
+  -c Release --nologo -p:Version="$VERSION"
 
-echo "==> go test -race"
-"$GO" test -race -count=1 ./...
+echo "==> dotnet build (WPF 客户端 + Core)"
+"$DOTNET" build "$ROOT/windows/src/GitHubGreen.App/GitHubGreen.App.csproj" \
+  -c Release --nologo -p:Version="$VERSION"
 
-echo "==> Linux tray D-Bus test"
-if command -v dbus-run-session >/dev/null 2>&1; then
-  dbus-run-session -- "$GO" test -run TestLinuxTrayDBus -count=1 .
-fi
-
-echo "==> JS syntax"
+echo "==> Android WebView JS syntax"
 if command -v node >/dev/null 2>&1; then
-  node --check web/app.js
   node --check android/app/src/main/assets/www/app.js
 fi
 
-echo "==> cross build check"
-TMP="$(mktemp -d)"
-trap 'rm -rf "$TMP"' EXIT
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 "$GO" build -trimpath -buildvcs=false -ldflags "-s -w -X main.version=$VERSION" -o "$TMP/github-green" .
-CGO_ENABLED=0 GOOS=windows GOARCH=amd64 "$GO" build -trimpath -buildvcs=false -ldflags "-s -w -X main.version=$VERSION" -o "$TMP/GitHubGreen.exe" .
-CGO_ENABLED=0 GOOS=windows GOARCH=amd64 "$GO" build -trimpath -buildvcs=false -ldflags "-s -w -X main.version=$VERSION -H windowsgui" -o "$TMP/GitHubGreen-Desktop.exe" .
-file "$TMP/github-green" "$TMP/GitHubGreen.exe" "$TMP/GitHubGreen-Desktop.exe"
 echo "全部检查通过。"

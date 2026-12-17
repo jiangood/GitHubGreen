@@ -1,5 +1,18 @@
 # 更新日志
 
+## [2.0.0] - 2026-12-17
+
+### 重构
+- **Windows 客户端改用 C# / .NET 8 WPF 原生重写**：拆分为 `GitHubGreen.Core`（`net8.0` 核心库）与 `GitHubGreen.App`（`net8.0-windows` 单页 WPF + 系统托盘），不再使用 Go + 内嵌 WebView。
+- Windows 继续提供单页界面（无标签页/二级页面/确认弹窗）、关闭窗口隐藏到托盘、单实例激活、扫描与 TLS+HTTPS 双重验证、本地 CONNECT 代理与 PAC、Git 配置备份/还原、Hosts 标记区块备份/UAC 提权/恢复、镜像健康检测与下载器、GitHub Release 自动更新（下载 zip + `SHA256SUMS.txt` 校验 + 替换运行中 exe）。
+- **移除 Linux 桌面版与 Go 桌面实现**：删除 Go 源码/依赖/构建脚本、Linux 托盘与 Linux 产物，发布只包含 Windows 与 Android。
+- 新增 `windows/tests/GitHubGreen.Core.Tests` xUnit 测试（40 项），覆盖 Hosts 区块/备份、镜像模板与链接转换、代理 PAC/CONNECT 隧道、下载器去重/重试/取消、GitHub Release 校验与自更新替换、AppCore 设置持久化与代理生命周期等。
+- 构建解耦：新增 `scripts/build-windows.sh`，Windows 版本号通过 `VERSION` 文件经 MSBuild `-p:Version` 注入，所有路径由 `DOTNET`/`JAVA_HOME`/`ANDROID_HOME` 环境变量提供。
+- 重写 GitHub Actions：`ci.yml` 在 `windows-latest` 上跑 C# 测试与 WPF 编译，在 `ubuntu-latest` 上打包 Windows zip + Android APK + 校验和；`release.yml` 仅发布 `GitHubGreen-<版本>-windows-amd64.zip`、`GitHubGreen-<版本>-android.apk`、`SHA256SUMS.txt`，保留 Android 演示签名密钥与 Secrets 覆盖机制。
+- Android：运行时版本号改为读取已安装 APK 的 `versionName`（修复此前硬编码 1.0.0 导致自动更新比较不准确的问题）；同步版本到 2.0.0。
+
+# 更新日志
+
 ## [1.2.0] - 2026-12-17
 
 ### 文档与发布
