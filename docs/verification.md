@@ -1,8 +1,18 @@
-# 验证记录（2.6.0）
+# 验证记录（2.6.1）
 
-环境：Debian 12 容器（x86_64），.NET SDK `8.0.404`，JDK 21（`/opt/java`），Android SDK platform 36 / build-tools 35.0.0，Android 16 (API 36) x86_64 模拟器（`emulator-5554`），Node.js 22，git 2.39.5。当前容器没有 Windows 桌面会话，Windows WinForms 客户端由 GitHub Actions `windows-latest` 真实 Windows Runner 编译并运行 `net8.0` + `net48` 单元测试；本机执行跨平台编译与发布。
+环境：Debian 12 容器（x86_64），.NET SDK `8.0.404`，JDK 21（`/opt/java`），Android SDK platform 36 / build-tools 35.0.0，Android 16 (API 36) x86_64 模拟器（`emulator-5554`），Node.js 22，git 2.39.5。当前容器没有 Windows 桌面会话，Windows WinForms 客户端由 GitHub Actions `windows-latest` 真实 Windows Runner 编译、运行 `net8.0` + `net48` 单元测试并执行 UI 冒烟测试；本机执行跨平台编译与发布。
 
-## 0. Windows 界面重设计（2.6.0）
+## 0. Windows 启动与布局修复（2.6.1）
+
+- **启动崩溃根因**：2.6.0 中 `RoundedTextField` 构造函数先设置 `Height = 34`，触发 `OnLayout` 时子 `TextBox` 尚未初始化，抛出 `NullReferenceException`；异常发生在 `MainForm` 构造阶段，导致程序无窗口/界面无反应。
+- **修复**：`RoundedTextField` 先创建并添加 `Box`，最后设置 `Height`，`OnLayout` 增加空值保护；文本测量 `Size(int.MaxValue, int.MaxValue)` 统一替换为安全上限 `Size(4096, 1024)`。
+- **布局修复**：为侧边栏补上 `Dock = DockStyle.Left`（此前默认 208×100，遮挡页头）；`ScrollHost` 为页面内容设置固定 `MinimumSize/MaximumSize` 宽度，修复自动收缩导致卡片仅占左侧 352px 的问题。
+- **真实 Windows UI 冒烟测试**：新增 `--ui-smoke` 模式与 `RunUiSmokeChecks`，在 `windows-latest` 真实桌面会话中构造 `MainForm`、等待 Load/Shown、检查控件可见/可点击边界、通过 `PerformClick` 切换两个页面，并用 `DrawToBitmap` 输出主界面与设置页截图；CI 上传 `report.txt`、`form.png`、`form-settings.png`。修复后冒烟测试 `RESULT: PASS`，主界面卡片宽度 672px、侧边栏高度 681px、11 个按钮均可见且边界有效、两个页面切换成功；人工查看截图确认深绿色主题卡片/指标/按钮/下拉/侧边栏/页头/状态栏渲染正常。
+- **本地测试**：`./scripts/test.sh` 通过（`net8.0` 16 项测试 + `net48` WinForms 编译 0 警告 0 错误 + Android JS 语法检查）；分支 CI 的 Windows UI 冒烟测试与 Ubuntu 打包任务均通过。
+- **Windows 打包**：`SKIP_ANDROID=1 ./scripts/build.sh` 生成 `dist/GitHubGreen-2.6.1-windows-amd64/GitHubGreen-2.6.1.exe`（209,408 bytes）与 `dist/GitHubGreen-2.6.1-windows-amd64.zip`（127,149 bytes，SHA-256 `97e3b5258216c9ba92df90e5257a4c17e7203592157556fd0893204914771a32`）；zip 根目录平铺。
+- **未在本容器执行**：本机无法直接运行 WinForms；真实渲染由 Windows Runner 冒烟截图验证，UAC 提权写入仍需在真实 Windows 桌面人工确认。
+
+## 1. Windows 界面重设计（2.6.0）
 
 - **设计方向**：依据 `ui-ux-pro-max` 的桌面工具指引（清晰层级、键盘可达、可见焦点、状态卡片、减少噪音），沿用 Android 端深绿色视觉语言（`#06100C` 背景、`#34D399` 强调色），以左侧导航 + 右侧卡片替代 WinForms 默认 `TabControl`/`GroupBox`。
 - **自绘控件**：新增 `Theme.cs` 与 `Controls.cs`：圆角/渐变卡片 `CardPanel`、自定义滚动宿主 `ScrollHost`、主/次/幽灵/危险按钮 `PillButton`、侧边栏导航 `NavButton`、状态徽章 `PillBadge`、指标块 `MetricTile`、自动换行标签 `WrappedLabel`、深色下拉 `ThemedDropDown`、带延迟条与状态徽章的线路列表 `RouteListView`、进度条 `SlimProgress`、状态栏 `StatusBar`、页头 `PageHeader` 与侧边栏；图标全部用 GDI+ 矢量绘制，不引入第三方 DLL。
