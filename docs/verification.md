@@ -1,8 +1,18 @@
-# 验证记录（2.6.1）
+# 验证记录（2.6.2）
 
-环境：Debian 12 容器（x86_64），.NET SDK `8.0.404`，JDK 21（`/opt/java`），Android SDK platform 36 / build-tools 35.0.0，Android 16 (API 36) x86_64 模拟器（`emulator-5554`），Node.js 22，git 2.39.5。当前容器没有 Windows 桌面会话，Windows WinForms 客户端由 GitHub Actions `windows-latest` 真实 Windows Runner 编译、运行 `net8.0` + `net48` 单元测试并执行 UI 冒烟测试；本机执行跨平台编译与发布。
+环境：Windows 实机（主屏 2160×1440 @150%，副屏 1600×900 @100%），.NET SDK `8.0.428`（本地临时安装），Windows Forms / .NET Framework 4.8。真实桌面会话中运行 WinForms 客户端与 `--ui-smoke` 冒烟测试并截图检查；本地构建与打包流程保持不变。
 
-## 0. Windows 启动与布局修复（2.6.1）
+## 0. Windows 高 DPI 与布局打磨（2.6.2）
+
+- **根因**：`MainForm` 在 `BuildUi()` 之前设置 `AutoScaleMode.Dpi`，WinForms 仅缩放空窗体，之后创建的控件仍保持 96-DPI 尺寸；同时 `.NET Framework 4.8` 下 `Control.DeviceDpi` 恒为 96，`Theme.Scale` 未按系统 DPI 缩放。150% DPI 下出现侧栏品牌截断、页头标题/副标题重叠、「更新 Hosts」按钮截断、页脚版本与平台文字重叠。
+- **修复**：将 `AutoScaleDimensions = 96` 与 `AutoScaleMode = AutoScaleMode.Dpi` 移到 `BuildUi()` 之后，统一缩放全部控件尺寸/边距/内边距；`Theme.Scale` 改用 `GetDpiForSystem()`，保持自绘圆角/图标/间距与字体一致。
+- **窗口适配**：`OnShown` 中按当前显示器工作区收缩窗口并同步调整 `MinimumSize`，在 1600×900 副屏上窗口完整可见，主内容继续通过 `ScrollHost` 滚动。
+- **标题栏**：`OnHandleCreated` 调用 `DwmSetWindowAttribute` 启用深色标题栏，与深绿色主题统一。
+- **冒烟测试修复**：`RunUiSmokeChecks` 只检查可见按钮，并使用按钮所在屏幕工作区判断是否可见；`--ui-smoke` 运行 `RESULT: PASS`（ExitCode 0）。
+- **验证**：`dotnet build windows/src/GitHubGreen.App/GitHubGreen.App.csproj -c Release` 0 警告 0 错误；Core 测试 `net8.0` 16/16、`net48` 16/16 通过；实机 150% 主屏与 100% 副屏截图确认布局/文字正常、深色标题栏生效。
+- **已知限制**：`.NET Framework 4.8` WinForms 按系统 DPI 缩放；窗口跨不同 DPI 显示器拖动时不会按目标显示器重新缩放布局（启动时已适配当前工作区）。
+
+## 1. Windows 启动与布局修复（2.6.1）
 
 - **启动崩溃根因**：2.6.0 中 `RoundedTextField` 构造函数先设置 `Height = 34`，触发 `OnLayout` 时子 `TextBox` 尚未初始化，抛出 `NullReferenceException`；异常发生在 `MainForm` 构造阶段，导致程序无窗口/界面无反应。
 - **修复**：`RoundedTextField` 先创建并添加 `Box`，最后设置 `Height`，`OnLayout` 增加空值保护；文本测量 `Size(int.MaxValue, int.MaxValue)` 统一替换为安全上限 `Size(4096, 1024)`。

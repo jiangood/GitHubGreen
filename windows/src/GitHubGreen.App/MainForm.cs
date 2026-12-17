@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using GitHubGreen.Core;
 using Timer = System.Windows.Forms.Timer;
@@ -74,6 +75,21 @@ public sealed class MainForm : Form
     private long _downloadDone;
     private long _downloadTotal;
 
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
+    private static void ApplyDarkTitleBar(IntPtr handle)
+    {
+        try
+        {
+            int enabled = 1;
+            // DWMWA_USE_IMMERSIVE_DARK_MODE (20 on Win10 2004+/Win11, 19 on older builds).
+            if (DwmSetWindowAttribute(handle, 20, ref enabled, sizeof(int)) != 0)
+                DwmSetWindowAttribute(handle, 19, ref enabled, sizeof(int));
+        }
+        catch { }
+    }
+
     public MainForm(AppCore core)
     {
         _core = core;
@@ -85,12 +101,16 @@ public sealed class MainForm : Form
         StartPosition = FormStartPosition.CenterScreen;
         Font = AppFonts.Base;
         BackColor = Theme.Bg;
-        AutoScaleDimensions = new SizeF(96F, 96F);
-        AutoScaleMode = AutoScaleMode.Dpi;
         DoubleBuffered = true;
         try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
 
         BuildUi();
+        // Scale the whole layout after all controls exist so WinForms scales
+        // every explicit size/margin/padding together with the DPI. Setting
+        // this before BuildUi only scaled the empty form and left children at
+        // 96-DPI sizes, cramping the sidebar, headers and buttons at 150%.
+        AutoScaleDimensions = new SizeF(96F, 96F);
+        AutoScaleMode = AutoScaleMode.Dpi;
         ShowPage(0, focus: false);
 
         _core.Notified += OnCoreNotified;
@@ -128,6 +148,34 @@ public sealed class MainForm : Form
         if (!Visible) Show();
         Activate();
         BringToFront();
+    }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        ApplyDarkTitleBar(Handle);
+    }
+
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        FitToWorkingArea();
+    }
+
+    private void FitToWorkingArea()
+    {
+        var work = Screen.FromControl(this).WorkingArea;
+        int width = Math.Min(Width, work.Width);
+        int height = Math.Min(Height, work.Height);
+        if (width == Width && height == Height && work.Contains(Bounds)) return;
+        var min = MinimumSize;
+        MinimumSize = new Size(Math.Min(min.Width, width), Math.Min(min.Height, height));
+        var target = new Rectangle(
+            work.Left + Math.Max(0, (work.Width - width) / 2),
+            work.Top + Math.Max(0, (work.Height - height) / 2),
+            width,
+            height);
+        Bounds = target;
     }
 
     private void OnCoreNotified(string title, string message, string type)
@@ -977,10 +1025,15 @@ public sealed class MainForm : Form
                 {
                     buttons++;
                     if (c.Width <= 0 || c.Height <= 0) buttonsZero++;
-                    var screen = c.RectangleToScreen(c.ClientRectangle);
-                    bool onScreen = screen.Width > 0 && screen.Height > 0 && screen.Right > 0 && screen.Bottom > 0 && screen.Left < Width && screen.Top < Height;
-                    if (!onScreen) badButtons++;
-                    Line($"Button {c.GetType().Name} Text=\"{c.Text}\" Visible={c.Visible} Enabled={c.Enabled} Bounds={c.Bounds} Screen={screen}");
+                    if (c.Visible)
+                    {
+                        var screen = c.RectangleToScreen(c.ClientRectangle);
+                        var work = Screen.FromControl(c).WorkingArea;
+                        var clipped = Rectangle.Intersect(screen, work);
+                        bool onScreen = screen.Width > 0 && screen.Height > 0 && clipped.Width > 0 && clipped.Height > 0;
+                        if (!onScreen) badButtons++;
+                    }
+                    Line($"Button {c.GetType().Name} Text=\"{c.Text}\" Visible={c.Visible} Enabled={c.Enabled} Bounds={c.Bounds} Screen={c.RectangleToScreen(c.ClientRectangle)}");
                 }
                 if (c.Visible && (c.Width <= 0 || c.Height <= 0)) visibleZeroBounds++;
                 Walk(c);

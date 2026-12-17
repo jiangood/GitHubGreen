@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace GitHubGreen.App;
@@ -41,11 +42,17 @@ internal static class Theme
     public static readonly Color SelectedBg = Color.FromArgb(16, 48, 35);
     public static readonly Color HoverBg = Color.FromArgb(13, 32, 24);
 
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForSystem();
+
     public static float Scale(Control c)
     {
         try
         {
-            var dpi = c.DeviceDpi;
+            // .NET Framework WinForms keeps Control.DeviceDpi at 96 even on
+            // 125%/150% displays, so derive the scale from the system DPI that
+            // WinForms actually uses for fonts and AutoScaleMode.Dpi.
+            var dpi = GetDpiForSystem();
             return dpi > 0 ? dpi / 96f : 1f;
         }
         catch
