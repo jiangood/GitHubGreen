@@ -54,15 +54,15 @@ GitHubGreen 把「线路优选、本地智能代理、Git 自动加速、Hosts �
 
 | 文件 | 说明 |
 | --- | --- |
-| `dist/GitHubGreen-2.0.0-windows-amd64.zip` | Windows 10/11 x64 绿色版（C# WPF 自包含单文件 `GitHubGreen.exe`，含托盘） |
-| `dist/GitHubGreen-2.0.0-android.apk` | Android 10+ APK（自签名 release 构建，约 2.2 MB） |
+| `dist/GitHubGreen-2.0.1-windows-amd64.zip` | Windows 10/11 x64 绿色版（C# WPF 自包含单文件 `GitHubGreen.exe`，含托盘） |
+| `dist/GitHubGreen-2.0.1-android.apk` | Android 10+ APK（自签名 release 构建，约 2.2 MB） |
 | `dist/SHA256SUMS.txt` | 上述产物的 SHA-256 校验值 |
 
 Release 页面：<https://github.com/jiangood/GitHubGreen/releases>
 
 ### Windows
 
-1. 解压 `GitHubGreen-2.0.0-windows-amd64.zip` 到任意可写目录。
+1. 解压 `GitHubGreen-2.0.1-windows-amd64.zip` 到任意可写目录。
 2. 双击 **`GitHubGreen.exe`**。主界面打开，同时任务栏通知区域出现 **GitHubGreen 托盘图标**。
 3. 点击 **一键加速**。之后关闭窗口不会停止程序——它会隐藏到系统托盘，本地代理与 Git 配置继续生效。
 4. 左键单击托盘图标可重新打开主界面；右键菜单可直接「启动加速 / 停止加速」或「退出 GitHubGreen」。
@@ -72,7 +72,7 @@ Release 页面：<https://github.com/jiangood/GitHubGreen/releases>
 
 ### Android
 
-1. 将 `GitHubGreen-2.0.0-android.apk` 传到手机，允许「安装未知来源应用」后安装（要求 Android 10 及以上，arm64/arm/x86 通用）。
+1. 将 `GitHubGreen-2.0.1-android.apk` 传到手机，允许「安装未知来源应用」后安装（要求 Android 10 及以上，arm64/arm/x86 通用）。
 2. 首次打开会请求通知权限——请允许，以便前台服务通知常驻（Android 13+ 若拒绝，服务仍可运行，但通知栏可能不显示）。
 3. 点击 **开启 DNS 加速**：
    - 若尚未测速，会先自动测速（约 15–25 秒），随后弹出系统 VPN 授权对话框；

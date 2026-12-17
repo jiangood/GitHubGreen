@@ -298,36 +298,42 @@ public sealed class ProxyServer : IDisposable
         return client;
     }
 
-    private async Task<bool> PreflightAsync(string host, string ip, CancellationToken ct)
+    private static async Task<bool> PreflightAsync(string host, string ip, CancellationToken ct)
     {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(4200);
+        using var tcp = new TcpClient();
         try
         {
-            var addr = IPAddress.Parse(ip);
-            using var handler = new SocketsHttpHandler
+            await tcp.ConnectAsync(ip, 443, cts.Token).ConfigureAwait(false);
+            using var ssl = new SslStream(tcp.GetStream(), false);
+            await ssl.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
             {
-                ConnectCallback = async (_, token) =>
+                TargetHost = host,
+                EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
+                CertificateRevocationCheckMode = System.Security.Cryptography.X509Certificates.X509RevocationMode.NoCheck,
+            }, cts.Token).ConfigureAwait(false);
+            var req = $"GET / HTTP/1.1\r\nHost: {host}\r\nUser-Agent: GitHubGreen/{AppInfo.Version} Windows\r\nAccept-Encoding: identity\r\nRange: bytes=0-1023\r\nConnection: close\r\n\r\n";
+            await ssl.WriteAsync(Encoding.ASCII.GetBytes(req), cts.Token).ConfigureAwait(false);
+            await ssl.FlushAsync(cts.Token).ConfigureAwait(false);
+            var buf = new byte[1024];
+            var line = new StringBuilder();
+            while (line.Length < 400)
+            {
+                var n = await ssl.ReadAsync(buf, cts.Token).ConfigureAwait(false);
+                if (n <= 0) break;
+                for (int i = 0; i < n; i++)
                 {
-                    var socket = new Socket(addr.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
-                    try { await socket.ConnectAsync(new IPEndPoint(addr, 443), token).ConfigureAwait(false); return new NetworkStream(socket, true); }
-                    catch { socket.Dispose(); throw; }
-                },
-                SslOptions = new SslClientAuthenticationOptions
-                {
-                    TargetHost = host,
-                    EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
-                    CertificateRevocationCheckMode = System.Security.Cryptography.X509Certificates.X509RevocationMode.NoCheck,
-                },
-                AllowAutoRedirect = false,
-            };
-            using var client = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
-            using var req = new HttpRequestMessage(HttpMethod.Get, $"https://{host}/");
-            req.Headers.TryAddWithoutValidation("User-Agent", $"GitHubGreen/{AppInfo.Version} Windows");
-            req.Headers.TryAddWithoutValidation("Range", "bytes=0-1023");
-            using var resp = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false);
-            var code = (int)resp.StatusCode;
-            return code is >= 200 and < 500 and not 429;
+                    if (buf[i] == (byte)'\n')
+                    {
+                        var parts = line.ToString().Split(' ');
+                        return parts.Length >= 2 && int.TryParse(parts[1], out var status)
+                            && status is >= 200 and < 500 and not 429;
+                    }
+                    if (buf[i] != (byte)'\r') line.Append((char)buf[i]);
+                }
+            }
+            return false;
         }
         catch { return false; }
     }
