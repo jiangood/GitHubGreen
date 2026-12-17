@@ -1,8 +1,16 @@
-# 验证记录（2.5.0）
+# 验证记录（2.5.1）
 
 环境：Debian 12 容器（x86_64），.NET SDK `8.0.404`，JDK 21（`/opt/java`），Android SDK platform 36 / build-tools 35.0.0，Android 16 (API 36) x86_64 模拟器（`emulator-5554`），Node.js 22，git 2.39.5。当前容器没有 Windows 桌面会话，Windows WPF 客户端由 GitHub Actions `windows-latest` 真实 Windows Runner 编译并运行 `net8.0` + `net48` 单元测试；本机执行跨平台编译与发布。
 
-## 0. Windows 更新直接下载与版本化 exe（2.5.0）
+## 0. Windows 字号缩小与整体紧凑化（2.5.1）
+
+- **字号调整**：WinForms 窗体基准字体由 9pt 下调为 8.25pt；标题 14→11.5pt、主状态标题 15→11.5pt、指标数值 13→10pt、主按钮 11→9.5pt，按钮/副标题/说明/状态栏继承基础字号。
+- **紧凑布局**：默认窗口 880×680 → 820×620、最小 740×560 → 700×520；GroupBox 内边距、按钮最小高度与内边距、行间距、恢复备份下拉宽度、优选线路列表高度及说明标签高度按新字号收紧。
+- **本地测试**：`./scripts/test.sh` 通过（`net8.0` 16 项测试 + `net48` WinForms 编译 + Android JS 语法检查）。
+- **Windows 打包**：`SKIP_ANDROID=1 ./scripts/build.sh` 生成 `dist/GitHubGreen-2.5.1-windows-amd64/GitHubGreen-2.5.1.exe`（约 160 KB）与 `dist/GitHubGreen-2.5.1-windows-amd64.zip`（约 106 KB，SHA-256 `82e8d8de151c1f089ed80bb69835e68096c16488e99391bab22c28d634804ca1`）。
+- **未在本容器执行**：真实 Windows 下不同 DPI 缩放的字体与控件观感需在 Windows 上人工确认。
+
+## 1. Windows 更新直接下载与版本化 exe（2.5.0）
 
 - **直接下载到当前目录**：`UpdateService.DownloadAsync` 使用 `NetUtil.CreateFor(null, ...)` 从 Release 资产 URL 流式读取 zip 到当前 exe 所在目录（先写 `<name>.part`，完成后 `Compat.MoveReplace` 落盘，失败清理 `.part`），支持进度回调并校验 HTTP 200；`UpdateInfo.DownloadedPath` 记录已下载路径并在界面显示；不自动解压、替换或重启。
 - **更新界面**：WinForms「设置与更新」组在存在可用更新时同时显示「下载到当前目录」与「打开下载页」按钮，下载中按钮显示「正在下载…」并禁用重复操作，完成状态栏提示保存路径。

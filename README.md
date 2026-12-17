@@ -19,7 +19,7 @@ GitHubGreen 把「线路优选、Hosts 管理」集中在一个界面里。Windo
 
 ## 技术栈
 
-- **Windows 客户端**：**C# + Windows Forms，目标框架 .NET Framework 4.8**（仅支持 Windows 10 及以上；Windows 10 已内置该运行时），核心逻辑位于 `GitHubGreen.Core`（同时支持 `net48`/`net8.0` 编译与测试），App 将 Core 源码链接编译为单个带版本号的 exe（如 `GitHubGreen-2.5.0.exe`，约 150 KB，zip 约 100 KB），不使用任何第三方运行时 DLL，也无需额外安装 .NET 运行时。JSON 持久化与 GitHub API 解析使用内置的轻量 JSON 读写器；单实例按版本隔离（命名 Mutex + EventWaitHandle），同版本重复启动会激活已有窗口，不同版本 exe 可并存由用户自行选择；界面为 WinForms 默认控件与默认样式，不使用任何自定义主题、托盘、浏览器或 WebView 运行时。
+- **Windows 客户端**：**C# + Windows Forms，目标框架 .NET Framework 4.8**（仅支持 Windows 10 及以上；Windows 10 已内置该运行时），核心逻辑位于 `GitHubGreen.Core`（同时支持 `net48`/`net8.0` 编译与测试），App 将 Core 源码链接编译为单个带版本号的 exe（如 `GitHubGreen-2.5.1.exe`，约 150 KB，zip 约 100 KB），不使用任何第三方运行时 DLL，也无需额外安装 .NET 运行时。JSON 持久化与 GitHub API 解析使用内置的轻量 JSON 读写器；单实例按版本隔离（命名 Mutex + EventWaitHandle），同版本重复启动会激活已有窗口，不同版本 exe 可并存由用户自行选择；界面为 WinForms 默认控件与默认样式，不使用任何自定义主题、托盘、浏览器或 WebView 运行时。
 - **Android 客户端**：**Kotlin + Android SDK + WebView**。加速采用 **DNS-only `VpnService`**（只把虚拟 DNS 地址 `10.111.222.2/32` 路由进 TUN，不转发其他流量），由**前台服务 + 常驻通知**保活；线路测速、镜像检测、下载器均在 Kotlin 中实现，界面是与桌面端同一设计语言的单页 WebView。
 - **为什么这样选型？** Windows 端只需要 Hosts 写入与 UAC 提权、线路优选和简单更新提示，C# + .NET Framework 4.8 WinForms 可直接使用系统 API 与异步网络栈，且 Windows 10 及以上自带 4.8 运行时，产物很小；Android 端需要原生 `VpnService`、前台通知、DNS 报文处理与 MediaStore 下载，因此使用原生 Kotlin。两端共享的是设计与功能边界，而不是强行共用一套壳。
 
@@ -27,7 +27,7 @@ GitHubGreen 把「线路优选、Hosts 管理」集中在一个界面里。Windo
 
 | 模块 | 说明 |
 | --- | --- |
-| 界面布局 | Windows 使用 2 个标签页：**一键加速**（状态标题、单一主按钮、线路/Hosts 指标，以及「Hosts 详情与备份」「优选线路」分组）、**设置与更新**（更新提示、数据目录与退出）；界面全部采用 WinForms 默认控件与默认样式。Android 保持单页滚动界面。 |
+| 界面布局 | Windows 使用 2 个标签页：**一键加速**（状态标题、单一主按钮、线路/Hosts 指标，以及「Hosts 详情与备份」「优选线路」分组）、**设置与更新**（更新提示、数据目录与退出）；界面全部采用 WinForms 默认控件与默认样式，基准字号 8.25pt、紧凑间距。Android 保持单页滚动界面。 |
 | 线路优选 | GitHub520 快照 + AliDNS / DNSPod / Cloudflare / Google DoH + 本机 DNS + 已知节点；逐个进行 **TLS 握手（含证书/主机名校验）+ 真实 HTTPS GET** 验证；记录主 IP 与最多 8 个备用 IP；结果自动持久化。 |
 | Hosts 加速（Windows，唯一加速模式） | 只替换 `# GitHubGreen Start/End` 区块，外部记录逐字节保留；修改前自动备份（保留最近 30 份），卡片内下拉选择并恢复；写入系统 Hosts 时自动通过 UAC 重新启动自身提权，只在该辅助进程内改 hosts 并回传状态。 |
 | 一键加速（Windows） | 单一主按钮按状态切换：「一键加速」（线路优选 → 写入系统 Hosts）/「停止加速」（移除标记区块）；次要按钮为「仅测速」或「更新 Hosts」。不启动本地代理、不修改 Git 配置、不修改系统代理、不安装证书。 |
@@ -44,7 +44,7 @@ GitHubGreen 把「线路优选、Hosts 管理」集中在一个界面里。Windo
 - **Windows 端（下载地址 / 下载到当前目录）**：「设置与更新」标签页点击「检查更新」。检查通过 GitHub API 读取 `jiangood/GitHubGreen` 的最新 Release；若有更高版本，界面显示 Windows zip 下载地址，并提供「下载到当前目录」与「打开下载页」按钮：
   - **下载到当前目录**：在应用内把 `GitHubGreen-<版本>-windows-amd64.zip` 流式下载到当前 exe 所在目录（先写入 `.part` 临时文件，完成后落到目标文件），不自动解压、不替换 exe、不重启。
   - **打开下载页**：用默认浏览器打开 Release 资产地址，由用户自行下载。
-  - 每个发布 exe 的文件名都带版本号（如 `GitHubGreen-2.5.0.exe`）；解压新版本后可与旧版本 exe 并存，由用户自行选择启动哪个版本。单实例按版本隔离，不同版本可同时运行。如需校验可对照 Release 附件 `SHA256SUMS.txt`。
+  - 每个发布 exe 的文件名都带版本号（如 `GitHubGreen-2.5.1.exe`）；解压新版本后可与旧版本 exe 并存，由用户自行选择启动哪个版本。单实例按版本隔离，不同版本可同时运行。如需校验可对照 Release 附件 `SHA256SUMS.txt`。
 - **Android 端（应用内更新）**：应用启动时后台检查最新 Release；发现更高版本且存在 `-android.apk` 资产时，主界面显示更新提示。点击「下载更新」后**在应用内直接下载**官方 APK（优先 API/镜像、失败回退直连），显示进度与速度；下载完成后用 Release 附件 `SHA256SUMS.txt` 校验 SHA-256，校验通过后按钮变为「立即安装」，点击即调起系统安装界面完成覆盖升级（首次会引导允许「安装未知应用」；同签名密钥升级保留线路、设置与数据，无需跳转浏览器）。
 - 更新源固定为 GitHub Release 资产，不依赖任何额外的更新服务器或本地上传。
 
@@ -54,16 +54,16 @@ GitHubGreen 把「线路优选、Hosts 管理」集中在一个界面里。Windo
 
 | 文件 | 说明 |
 | --- | --- |
-| `dist/GitHubGreen-2.5.0-windows-amd64.zip` | Windows 10+ x64 绿色版（C# WinForms 单文件 `GitHubGreen-2.5.0.exe`，仅 Hosts 模式） |
-| `dist/GitHubGreen-2.5.0-android.apk` | Android 10+ APK（自签名 release 构建，约 2.2 MB） |
+| `dist/GitHubGreen-2.5.1-windows-amd64.zip` | Windows 10+ x64 绿色版（C# WinForms 单文件 `GitHubGreen-2.5.1.exe`，仅 Hosts 模式） |
+| `dist/GitHubGreen-2.5.1-android.apk` | Android 10+ APK（自签名 release 构建，约 2.2 MB） |
 | `dist/SHA256SUMS.txt` | 上述产物的 SHA-256 校验值 |
 
 Release 页面：<https://github.com/jiangood/GitHubGreen/releases>
 
 ### Windows
 
-1. 解压 `GitHubGreen-2.5.0-windows-amd64.zip` 到任意可写目录。
-2. 双击 **`GitHubGreen-2.5.0.exe`** 打开主界面（不驻留托盘）。
+1. 解压 `GitHubGreen-2.5.1-windows-amd64.zip` 到任意可写目录。
+2. 双击 **`GitHubGreen-2.5.1.exe`** 打开主界面（不驻留托盘）。
 3. 在「一键加速」标签页点击主按钮 **一键加速**：自动优选线路并写入系统 Hosts（非管理员时会弹出 UAC 授权）。开启后主按钮变为 **停止加速**，次要按钮变为 **更新 Hosts**。
 4. 停止加速：点击「停止加速」，仅移除 GitHubGreen 标记区块。
 5. 退出：直接关闭窗口，或点击「设置与更新」标签页的「退出程序」；已写入的 Hosts 标记区块保持原状。
@@ -72,7 +72,7 @@ Release 页面：<https://github.com/jiangood/GitHubGreen/releases>
 
 ### Android
 
-1. 将 `GitHubGreen-2.5.0-android.apk` 传到手机，允许「安装未知来源应用」后安装（要求 Android 10 及以上，arm64/arm/x86 通用）。
+1. 将 `GitHubGreen-2.5.1-android.apk` 传到手机，允许「安装未知来源应用」后安装（要求 Android 10 及以上，arm64/arm/x86 通用）。
 2. 首次打开会请求通知权限——请允许，以便前台服务通知常驻（Android 13+ 若拒绝，服务仍可运行，但通知栏可能不显示）。
 3. 点击 **开启 DNS 加速**：
    - 若尚未测速，会先自动测速（约 15–25 秒），随后弹出系统 VPN 授权对话框；
@@ -146,7 +146,7 @@ VERSION                                   # 当前版本号（三端共享）
 ```bash
 ./scripts/test.sh                                # Core 单元测试 + WinForms 编译 + Android JS 语法检查
 ./scripts/build.sh                               # 构建 Windows zip + Android APK + 校验和
-VERSION=2.5.0 ./scripts/build.sh                 # 临时覆盖版本号（构建前同步写入 VERSION）
+VERSION=2.5.1 ./scripts/build.sh                 # 临时覆盖版本号（构建前同步写入 VERSION）
 SKIP_ANDROID=1 ./scripts/build.sh                # 只构建 Windows 包
 DOTNET=/path/to/dotnet ANDROID_HOME=/path/to/sdk ./scripts/build.sh
 ```

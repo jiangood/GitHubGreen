@@ -73,11 +73,11 @@ public sealed class MainForm : Form
         _core = core;
 
         Text = "GitHubGreen";
-        Width = 880;
-        Height = 680;
-        MinimumSize = new Size(740, 560);
+        Width = 820;
+        Height = 620;
+        MinimumSize = new Size(700, 520);
         StartPosition = FormStartPosition.CenterScreen;
-        Font = SystemFonts.MessageBoxFont;
+        Font = new Font(SystemFonts.MessageBoxFont.FontFamily, 8.25f);
         AutoScaleMode = AutoScaleMode.Dpi;
         try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
 
@@ -157,7 +157,7 @@ public sealed class MainForm : Form
             Text = text,
             AutoSize = autoSize,
             TextAlign = align,
-            Margin = new Padding(0, 0, 0, 4),
+            Margin = new Padding(0, 0, 0, 3),
         };
     }
 
@@ -170,7 +170,7 @@ public sealed class MainForm : Form
             Height = height,
             Dock = DockStyle.Fill,
             TextAlign = ContentAlignment.TopLeft,
-            Margin = new Padding(0, 0, 0, 6),
+            Margin = new Padding(0, 0, 0, 4),
         };
     }
 
@@ -183,7 +183,7 @@ public sealed class MainForm : Form
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             ColumnCount = 1,
             RowCount = 0,
-            Padding = new Padding(2),
+            Padding = new Padding(1),
         };
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
         return panel;
@@ -204,8 +204,8 @@ public sealed class MainForm : Form
             Dock = DockStyle.Top,
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            Padding = new Padding(10, 8, 10, 10),
-            Margin = new Padding(0, 0, 0, 10),
+            Padding = new Padding(8, 6, 8, 8),
+            Margin = new Padding(0, 0, 0, 8),
         };
     }
 
@@ -217,22 +217,22 @@ public sealed class MainForm : Form
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             Dock = DockStyle.Top,
             WrapContents = false,
-            Margin = new Padding(0, 4, 0, 4),
+            Margin = new Padding(0, 3, 0, 3),
         };
         foreach (var c in controls) row.Controls.Add(c);
         return row;
     }
 
-    private static Button MakeButton(string text, EventHandler onClick, int minHeight = 32)
+    private static Button MakeButton(string text, EventHandler onClick, int minHeight = 26)
     {
         var button = new Button
         {
             Text = text,
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            MinimumSize = new Size(88, minHeight),
-            Padding = new Padding(8, 3, 8, 3),
-            Margin = new Padding(0, 0, 8, 0),
+            MinimumSize = new Size(78, minHeight),
+            Padding = new Padding(6, 2, 6, 2),
+            Margin = new Padding(0, 0, 6, 0),
             UseVisualStyleBackColor = true,
         };
         button.Click += onClick;
@@ -249,18 +249,18 @@ public sealed class MainForm : Form
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             ColumnCount = 4,
             RowCount = 1,
-            Padding = new Padding(10, 8, 10, 6),
+            Padding = new Padding(8, 6, 8, 4),
         };
         top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
         top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
-        var titleLabel = new Label { Text = "GitHubGreen", Font = UiFont(14, FontStyle.Bold), AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 0, 8, 0) };
+        var titleLabel = new Label { Text = "GitHubGreen", Font = UiFont(11.5f, FontStyle.Bold), AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 0, 6, 0) };
         _versionLabel.AutoSize = true;
         _versionLabel.ForeColor = SystemColors.GrayText;
         _versionLabel.Anchor = AnchorStyles.Left;
-        _versionLabel.Margin = new Padding(0, 0, 14, 0);
+        _versionLabel.Margin = new Padding(0, 0, 10, 0);
         var subtitleLabel = new Label { Text = "Windows · Hosts 加速", ForeColor = SystemColors.GrayText, AutoSize = true, Anchor = AnchorStyles.Left };
         _topStatusLabel.AutoSize = true;
         _topStatusLabel.Font = UiFont(Font.Size, FontStyle.Bold);
@@ -276,22 +276,24 @@ public sealed class MainForm : Form
         var pageMain = new TabPage("一键加速") { UseVisualStyleBackColor = true, AutoScroll = true };
         var mainStack = MakeStack();
         mainStack.Dock = DockStyle.Top;
-        mainStack.Padding = new Padding(8);
+        mainStack.Padding = new Padding(6);
 
         // Main one-click group.
         var mainGroup = MakeGroup("Hosts 加速");
         var mainContent = MakeStack();
         _statusHeadline.Text = "尚未开启 Hosts 加速";
-        _statusHeadline.Font = UiFont(15, FontStyle.Bold);
+        _statusHeadline.Font = UiFont(11.5f, FontStyle.Bold);
         AddRow(mainContent, _statusHeadline);
-        AddRow(mainContent, MakeWrappedLabel("点击「一键加速」自动优选线路并写入系统 Hosts；仅替换 GitHubGreen 标记区块，修改前自动备份，不启动代理、不修改 Git。", 42));
+        AddRow(mainContent, MakeWrappedLabel("点击「一键加速」自动优选线路并写入系统 Hosts；仅替换 GitHubGreen 标记区块，修改前自动备份，不启动代理、不修改 Git。", 36));
 
         _btnToggle.Text = "一键加速";
-        _btnToggle.MinimumSize = new Size(150, 40);
-        _btnToggle.Font = UiFont(Font.Size + 2, FontStyle.Bold);
+        _btnToggle.MinimumSize = new Size(132, 32);
+        _btnToggle.Padding = new Padding(12, 3, 12, 3);
+        _btnToggle.Font = UiFont(Font.Size + 1.25f, FontStyle.Bold);
         _btnToggle.Click += BtnToggle_Click;
         _btnSecondary.Text = "仅测速";
-        _btnSecondary.MinimumSize = new Size(110, 40);
+        _btnSecondary.MinimumSize = new Size(96, 32);
+        _btnSecondary.Padding = new Padding(8, 3, 8, 3);
         _btnSecondary.Click += BtnSecondary_Click;
         AddRow(mainContent, MakeButtonRow(_btnToggle, _btnSecondary));
 
@@ -302,7 +304,7 @@ public sealed class MainForm : Form
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             ColumnCount = 3,
             RowCount = 1,
-            Margin = new Padding(0, 10, 0, 0),
+            Margin = new Padding(0, 8, 0, 0),
         };
         metrics.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33f));
         metrics.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33f));
@@ -351,14 +353,15 @@ public sealed class MainForm : Form
         _hostsBackupPanel.WrapContents = false;
         _hostsBackupPanel.Visible = false;
         _hostsBackupPanel.Margin = new Padding(0, 4, 0, 4);
-        var backupLabel = new Label { Text = "恢复历史备份：", AutoSize = true, Margin = new Padding(0, 6, 6, 0) };
+        var backupLabel = new Label { Text = "恢复历史备份：", AutoSize = true, Margin = new Padding(0, 5, 5, 0) };
         _hostsBackupCombo.DropDownStyle = ComboBoxStyle.DropDownList;
         _hostsBackupCombo.DisplayMember = "Display";
-        _hostsBackupCombo.Width = 300;
-        _hostsBackupCombo.Margin = new Padding(0, 3, 8, 0);
+        _hostsBackupCombo.Width = 260;
+        _hostsBackupCombo.Margin = new Padding(0, 2, 6, 0);
         _btnHostsRestore.Text = "恢复";
         _btnHostsRestore.AutoSize = true;
-        _btnHostsRestore.MinimumSize = new Size(72, 28);
+        _btnHostsRestore.MinimumSize = new Size(64, 26);
+        _btnHostsRestore.Padding = new Padding(6, 2, 6, 2);
         _btnHostsRestore.UseVisualStyleBackColor = true;
         _btnHostsRestore.Click += BtnHostsRestore_Click;
         _hostsBackupPanel.Controls.Add(backupLabel);
@@ -369,12 +372,12 @@ public sealed class MainForm : Form
         _hostsMetaLabel.Text = "当前未写入 Hosts；点击「一键加速」后生效。";
         _hostsMetaLabel.ForeColor = SystemColors.GrayText;
         _hostsMetaLabel.AutoSize = false;
-        _hostsMetaLabel.Height = 24;
+        _hostsMetaLabel.Height = 20;
         _hostsMetaLabel.Dock = DockStyle.Fill;
         _hostsMetaLabel.TextAlign = ContentAlignment.TopLeft;
         _hostsMetaLabel.Margin = new Padding(0, 0, 0, 4);
         AddRow(hostsContent, _hostsMetaLabel);
-        var hostsNote = MakeWrappedLabel("仅替换 # GitHubGreen Start/End 标记区块，外部内容逐字节保留；修改前自动备份（最多 30 份）。", 34);
+        var hostsNote = MakeWrappedLabel("仅替换 # GitHubGreen Start/End 标记区块，外部内容逐字节保留；修改前自动备份（最多 30 份）。", 28);
         hostsNote.ForeColor = SystemColors.GrayText;
         AddRow(hostsContent, hostsNote);
         hostsGroup.Controls.Add(hostsContent);
@@ -395,7 +398,7 @@ public sealed class MainForm : Form
         _routesEmptyLabel.Text = "还没有测速结果，点击「一键加速」或「仅测速」。";
         _routesEmptyLabel.ForeColor = SystemColors.GrayText;
         _routesEmptyLabel.AutoSize = false;
-        _routesEmptyLabel.Height = 22;
+        _routesEmptyLabel.Height = 20;
         _routesEmptyLabel.Dock = DockStyle.Fill;
         _routesEmptyLabel.TextAlign = ContentAlignment.TopLeft;
         _routesEmptyLabel.Margin = new Padding(0, 0, 0, 4);
@@ -405,13 +408,13 @@ public sealed class MainForm : Form
         _routesList.FullRowSelect = true;
         _routesList.GridLines = true;
         _routesList.HideSelection = false;
-        _routesList.Height = 170;
+        _routesList.Height = 150;
         _routesList.Dock = DockStyle.Fill;
-        _routesList.Columns.Add("域名", 180);
-        _routesList.Columns.Add("来源", 130);
-        _routesList.Columns.Add("IP", 120);
-        _routesList.Columns.Add("延迟", 85);
-        _routesList.Columns.Add("状态", 80);
+        _routesList.Columns.Add("域名", 170);
+        _routesList.Columns.Add("来源", 120);
+        _routesList.Columns.Add("IP", 110);
+        _routesList.Columns.Add("延迟", 75);
+        _routesList.Columns.Add("状态", 70);
         AddRow(routesContent, _routesList);
         routesGroup.Controls.Add(routesContent);
         AddRow(mainStack, routesGroup);
@@ -421,31 +424,34 @@ public sealed class MainForm : Form
         // Settings page.
         var pageSettings = new TabPage("设置与更新") { UseVisualStyleBackColor = true, AutoScroll = true };
         var settingsStack = MakeStack();
-        settingsStack.Padding = new Padding(8);
+        settingsStack.Padding = new Padding(6);
 
         var updateGroup = MakeGroup("软件更新");
         var updateContent = MakeStack();
         _updateText.Text = $"通过 GitHub Release 提供 Windows 更新下载地址 · 当前版本 v{AppInfo.Version}";
         _updateText.AutoSize = false;
-        _updateText.Height = 110;
+        _updateText.Height = 92;
         _updateText.Dock = DockStyle.Fill;
         _updateText.TextAlign = ContentAlignment.TopLeft;
         _updateText.Margin = new Padding(0, 0, 0, 4);
         AddRow(updateContent, _updateText);
         _btnCheckUpdate.Text = "检查更新";
         _btnCheckUpdate.AutoSize = true;
-        _btnCheckUpdate.MinimumSize = new Size(88, 30);
+        _btnCheckUpdate.MinimumSize = new Size(78, 26);
+        _btnCheckUpdate.Padding = new Padding(6, 2, 6, 2);
         _btnCheckUpdate.UseVisualStyleBackColor = true;
         _btnCheckUpdate.Click += BtnCheckUpdate_Click;
         _btnDownloadUpdate.Text = "下载到当前目录";
         _btnDownloadUpdate.AutoSize = true;
-        _btnDownloadUpdate.MinimumSize = new Size(118, 30);
+        _btnDownloadUpdate.MinimumSize = new Size(108, 26);
+        _btnDownloadUpdate.Padding = new Padding(6, 2, 6, 2);
         _btnDownloadUpdate.UseVisualStyleBackColor = true;
         _btnDownloadUpdate.Visible = false;
         _btnDownloadUpdate.Click += BtnDownloadUpdate_Click;
         _btnOpenDownload.Text = "打开下载页";
         _btnOpenDownload.AutoSize = true;
-        _btnOpenDownload.MinimumSize = new Size(98, 30);
+        _btnOpenDownload.MinimumSize = new Size(88, 26);
+        _btnOpenDownload.Padding = new Padding(6, 2, 6, 2);
         _btnOpenDownload.UseVisualStyleBackColor = true;
         _btnOpenDownload.Visible = false;
         _btnOpenDownload.Click += BtnOpenDownload_Click;
@@ -476,7 +482,7 @@ public sealed class MainForm : Form
         dataRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         _pathDataLabel.Text = "数据目录：";
         _pathDataLabel.AutoSize = false;
-        _pathDataLabel.Height = 36;
+        _pathDataLabel.Height = 32;
         _pathDataLabel.Dock = DockStyle.Fill;
         _pathDataLabel.TextAlign = ContentAlignment.MiddleLeft;
         var dataButtons = new FlowLayoutPanel
@@ -487,9 +493,9 @@ public sealed class MainForm : Form
             Margin = new Padding(0),
         };
         var openDataButton = MakeButton("打开数据目录", BtnOpenData_Click);
-        openDataButton.MinimumSize = new Size(104, 30);
+        openDataButton.MinimumSize = new Size(92, 26);
         var quitButton = MakeButton("退出程序", BtnQuit_Click);
-        quitButton.MinimumSize = new Size(84, 30);
+        quitButton.MinimumSize = new Size(76, 26);
         dataButtons.Controls.Add(openDataButton);
         dataButtons.Controls.Add(quitButton);
         dataRow.Controls.Add(_pathDataLabel, 0, 0);
@@ -507,6 +513,7 @@ public sealed class MainForm : Form
 
         // Status bar.
         _statusStrip.Dock = DockStyle.Bottom;
+        _statusStrip.Font = Font;
         _statusLabel.Text = "就绪";
         _statusLabel.Spring = true;
         _statusLabel.TextAlign = ContentAlignment.MiddleLeft;
@@ -529,13 +536,13 @@ public sealed class MainForm : Form
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             ColumnCount = 1,
             RowCount = 3,
-            Margin = new Padding(0, 0, 12, 0),
+            Margin = new Padding(0, 0, 8, 0),
         };
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
         var titleLabel = new Label { Text = title, ForeColor = SystemColors.GrayText, AutoSize = true, Margin = new Padding(0, 0, 0, 2) };
         valueLabel.Text = valueText;
         valueLabel.AutoSize = true;
-        valueLabel.Font = new Font(SystemFonts.MessageBoxFont.FontFamily, 13f, FontStyle.Bold);
+        valueLabel.Font = new Font(SystemFonts.MessageBoxFont.FontFamily, 10f, FontStyle.Bold);
         valueLabel.Margin = new Padding(0, 0, 0, 2);
         panel.Controls.Add(titleLabel, 0, 0);
         panel.Controls.Add(valueLabel, 0, 1);
