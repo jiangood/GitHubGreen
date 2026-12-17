@@ -221,33 +221,31 @@ public partial class MainWindow : Window
             TopStatusDot.Fill = Brushes.Gray;
         }
 
-        // Hero buttons and metrics.
-        BtnAccelerate.Visibility = applied ? Visibility.Collapsed : Visibility.Visible;
-        BtnStop.Visibility = applied ? Visibility.Visible : Visibility.Collapsed;
-        BtnAccelerate.IsEnabled = !busy;
-        BtnStop.IsEnabled = !busy;
-        BtnRescan.IsEnabled = !busy;
-        BtnAccelerate.Content = st.Busy.Accelerating ? "正在加速…" : "一键加速";
-        BtnRescan.Content = st.Busy.Scanning ? "正在测速…" : "重新测速";
+        // Primary one-click toggle and secondary action.
+        BtnToggle.Content = applied ? "停止加速" : (st.Busy.Accelerating ? "正在加速…" : "一键加速");
+        BtnToggle.IsEnabled = !busy;
+        BtnSecondary.Content = st.Busy.Scanning
+            ? "正在测速…"
+            : (applied ? "更新 Hosts" : "仅测速");
+        BtnSecondary.IsEnabled = !busy;
+        StatusHeadline.Text = applied
+            ? "Hosts 加速已开启"
+            : (st.Busy.Scanning || st.Busy.Accelerating ? "正在准备 Hosts 加速…" : "尚未开启 Hosts 加速");
         HeroHosts.Text = applied ? "已生效" : "未写入";
         HeroHostsMeta.Text = applied ? $"{hosts.Entries} 条记录" : "写入后浏览器生效";
         HeroUpdated.Text = st.Scan != null ? FormatLocalTime(st.Scan.At) : "尚未测速";
         HeroDesc.Text = applied
-            ? $"Hosts 已写入 {hosts.Entries} 条优选 IP；浏览器与系统应用直接生效，停止加速会移除标记区块。"
-            : "优选 GitHub 线路并写入系统 Hosts；仅替换 GitHubGreen 标记区块，修改前自动备份。";
+            ? $"已写入 {hosts.Entries} 条优选 IP，浏览器与系统应用直接生效。点击「停止加速」可移除标记区块；点击「更新 Hosts」会重新测速并写入。"
+            : "点击「一键加速」自动优选线路并写入系统 Hosts；仅替换 GitHubGreen 标记区块，修改前自动备份，不启动代理、不修改 Git。";
 
-        // Hosts card.
+        // Hosts details and backup.
         HostsPath.Text = hosts.Path;
-        BtnHostsToggle.IsEnabled = !busy;
-        BtnHostsRemove.IsEnabled = !busy;
         BtnHostsRestore.IsEnabled = !busy;
         if (applied)
         {
             HostsDot.Fill = Brushes.SeaGreen;
             HostsStatus.Text = "已写入 Hosts";
             HostsBadgeText.Text = $"{hosts.Entries} 条";
-            BtnHostsToggle.Content = "更新 Hosts";
-            BtnHostsRemove.Visibility = Visibility.Visible;
             var when = hosts.AppliedAt > 0 ? FormatLocalTime(hosts.AppliedAt) : "未知时间";
             HostsMeta.Text = $"{hosts.Entries} 条记录 · 更新于 {when}{(hosts.NeedsElevation ? " · 写入需管理员授权" : "")}";
         }
@@ -256,11 +254,9 @@ public partial class MainWindow : Window
             HostsDot.Fill = Brushes.Gray;
             HostsStatus.Text = "未写入";
             HostsBadgeText.Text = "可选";
-            BtnHostsToggle.Content = "写入 Hosts";
-            BtnHostsRemove.Visibility = Visibility.Collapsed;
             HostsMeta.Text = hosts.NeedsElevation
                 ? "当前非管理员权限；写入时会弹出 UAC 授权，仅改标记区块并自动备份。"
-                : "仅替换 # GitHubGreen Start/End 区块，外部内容逐字节保留，自动备份（最多 30 份）。";
+                : "当前未写入 Hosts；点击「一键加速」后生效。";
         }
 
         RefreshUpdateControls(st, busy);
@@ -332,19 +328,20 @@ public partial class MainWindow : Window
 
     // ------------------------------------------------------------------ events
 
-    private async void BtnAccelerate_Click(object sender, RoutedEventArgs e)
+    private async void BtnToggle_Click(object sender, RoutedEventArgs e)
     {
-        await RunActionAsync(() => _core.AccelerateAsync(), "加速失败");
+        if (_core.State.Hosts.Applied)
+            await RunActionAsync(() => _core.HostsRemoveAsync(), "停止加速失败");
+        else
+            await RunActionAsync(() => _core.AccelerateAsync(), "加速失败");
     }
 
-    private async void BtnStop_Click(object sender, RoutedEventArgs e)
+    private async void BtnSecondary_Click(object sender, RoutedEventArgs e)
     {
-        await RunActionAsync(() => _core.HostsRemoveAsync(), "停止加速失败");
-    }
-
-    private async void BtnRescan_Click(object sender, RoutedEventArgs e)
-    {
-        await RunActionAsync(() => _core.ScanAsync(), "测速失败");
+        if (_core.State.Hosts.Applied)
+            await RunActionAsync(() => _core.AccelerateAsync(), "更新 Hosts 失败");
+        else
+            await RunActionAsync(() => _core.ScanAsync(), "测速失败");
     }
 
     private void BtnCopyHostsPath_Click(object sender, RoutedEventArgs e)
@@ -363,16 +360,6 @@ public partial class MainWindow : Window
         {
             ShowToast("复制失败", ex.Message, "error");
         }
-    }
-
-    private async void BtnHostsToggle_Click(object sender, RoutedEventArgs e)
-    {
-        await RunActionAsync(() => _core.HostsApplyAsync(), "写入 Hosts 失败");
-    }
-
-    private async void BtnHostsRemove_Click(object sender, RoutedEventArgs e)
-    {
-        await RunActionAsync(() => _core.HostsRemoveAsync(), "移除 Hosts 失败");
     }
 
     private async void BtnHostsRestore_Click(object sender, RoutedEventArgs e)

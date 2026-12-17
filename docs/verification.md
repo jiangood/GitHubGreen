@@ -1,8 +1,16 @@
-# 验证记录（2.3.0）
+# 验证记录（2.3.1）
 
 环境：Debian 12 容器（x86_64），.NET SDK `8.0.404`，JDK 21（`/opt/java`），Android SDK platform 36 / build-tools 35.0.0，Android 16 (API 36) x86_64 模拟器（`emulator-5554`），Node.js 22，git 2.39.5。当前容器没有 Windows 桌面会话，Windows WPF 客户端由 GitHub Actions `windows-latest` 真实 Windows Runner 编译并运行 `net8.0` + `net48` 单元测试；本机执行跨平台编译与发布。
 
-## 0. Windows 端简化（2.3.0）
+## 0. Windows 界面布局与一键操作（2.3.1）
+
+- **两页标签**：「一键加速」页集中主流程；「设置与更新」页保留检查更新、下载地址与目录/退出。
+- **一键切换**：主按钮按 Hosts 状态在「一键加速」（线路优选 + 写入 Hosts）与「停止加速」（移除标记区块）间切换；次要按钮在「仅测速」与「更新 Hosts」（重新测速 + 写入）间切换，移除重复的写入/移除按钮。
+- **逻辑布局**：顶部显示全局状态；主卡片以状态标题、说明、主/次按钮和三项摘要指标（可用线路、Hosts 状态、最近测速）为主；Hosts 详情/备份与优选线路收进默认折叠的 Expander；恢复备份下拉框保持默认 ComboBox 样式、文字清晰。
+- **本地测试**：`./scripts/test.sh` 通过（`net8.0` 15 项测试 + `net48` WPF 编译 + Android JS 语法检查）。
+- **Windows 打包**：`SKIP_ANDROID=1 ./scripts/build.sh` 生成 `dist/GitHubGreen-2.3.1-windows-amd64/GitHubGreen.exe`（约 200 KB）与 `dist/GitHubGreen-2.3.1-windows-amd64.zip`（约 144 KB，SHA-256 `1044c7483d79963ab98d39314bfa304b1d9d0b10a145cb37fdc47ac9f0994d41`）。
+
+## 1. Windows 端简化（2.3.0）
 
 - **仅保留 Hosts 加速**：移除 `ProxyServer`、`GitService` 与本地代理/PAC/Git 配置逻辑；`AppCore` 的「一键加速」改为线路优选后写入系统 Hosts，停止加速/托盘切换只移除 `# GitHubGreen Start/End` 标记区块，保留备份、恢复与 UAC 提权写入。移除设置项中的代理端口、启动自动加速。
 - **移除镜像与下载页**：删除 Windows 端镜像检测/链接转换/内置下载器及「镜像与下载」标签页；界面精简为 3 个标签页（加速 / 优选线路 / 设置与更新）。

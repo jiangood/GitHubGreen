@@ -2,7 +2,7 @@
 
 > 绿色便携的 GitHub 访问加速工具 · **Windows 原生 C# 客户端（仅 Hosts 模式）+ Android 客户端**
 
-GitHubGreen 把「线路优选、Hosts 管理」集中在一个界面里。Windows 客户端使用 **C# / .NET Framework 4.8 WPF** 原生实现，界面分为 3 个标签页（加速 / 优选线路 / 设置与更新），使用 WPF 默认控件与默认样式，没有自定义主题壳、没有二级页面、没有二次确认弹窗，关闭窗口后驻留系统托盘；加速只支持 **Hosts 模式**，不启动本地代理、不修改 Git 配置。Android 客户端使用 **Kotlin + DNS-only `VpnService`**，以前台通知保活，保持单页滚动布局。所有桌面状态与备份保存在程序旁，删除文件夹即可带走或清理。
+GitHubGreen 把「线路优选、Hosts 管理」集中在一个界面里。Windows 客户端使用 **C# / .NET Framework 4.8 WPF** 原生实现，界面分为 2 个标签页（一键加速 / 设置与更新），使用 WPF 默认控件与默认样式，没有自定义主题壳、没有二级页面、没有二次确认弹窗，关闭窗口后驻留系统托盘；加速只支持 **Hosts 模式**，不启动本地代理、不修改 Git 配置。Android 客户端使用 **Kotlin + DNS-only `VpnService`**，以前台通知保活，保持单页滚动布局。所有桌面状态与备份保存在程序旁，删除文件夹即可带走或清理。
 
 <p>
   <img src="docs/screenshots/android.png" alt="GitHubGreen Android 端单页界面" width="330">
@@ -27,10 +27,10 @@ GitHubGreen 把「线路优选、Hosts 管理」集中在一个界面里。Windo
 
 | 模块 | 说明 |
 | --- | --- |
-| 界面布局 | Windows 使用 3 个标签页：**加速**（一键 Hosts 加速与 Hosts 卡片）、**优选线路**（完整线路表）、**设置与更新**（更新提示、数据目录与退出）；界面全部采用 WPF 默认控件与默认样式。Android 保持单页滚动界面。 |
+| 界面布局 | Windows 使用 2 个标签页：**一键加速**（状态标题、单一主按钮、线路/Hosts 指标，以及可折叠的「Hosts 详情与备份」「优选线路」）、**设置与更新**（更新提示、数据目录与退出）；界面全部采用 WPF 默认控件与默认样式。Android 保持单页滚动界面。 |
 | 线路优选 | GitHub520 快照 + AliDNS / DNSPod / Cloudflare / Google DoH + 本机 DNS + 已知节点；逐个进行 **TLS 握手（含证书/主机名校验）+ 真实 HTTPS GET** 验证；记录主 IP 与最多 8 个备用 IP；结果自动持久化。 |
 | Hosts 加速（Windows，唯一加速模式） | 只替换 `# GitHubGreen Start/End` 区块，外部记录逐字节保留；修改前自动备份（保留最近 30 份），卡片内下拉选择并恢复；写入系统 Hosts 时自动通过 UAC 重新启动自身提权，只在该辅助进程内改 hosts 并回传状态。 |
-| 一键加速（Windows） | 线路优选 → 写入系统 Hosts。不启动本地代理、不修改 Git 配置、不修改系统代理、不安装证书。 |
+| 一键加速（Windows） | 单一主按钮按状态切换：「一键加速」（线路优选 → 写入系统 Hosts）/「停止加速」（移除标记区块）；次要按钮为「仅测速」或「更新 Hosts」。不启动本地代理、不修改 Git 配置、不修改系统代理、不安装证书。 |
 | Windows 持久性（托盘） | 关闭窗口仅隐藏到系统托盘，Hosts 加速继续生效；左键单击托盘图标打开主界面，右键菜单可「启动/停止加速」「退出 GitHubGreen」。 |
 | Windows 更新提示 | 从公开仓库 `jiangood/GitHubGreen` 的最新 GitHub Release 读取 Windows 更新包下载地址，在界面显示链接并可打开默认浏览器；由用户手动下载、解压覆盖并重启，应用内不下载、不校验、不替换程序。 |
 | Android DNS 加速 | 免 Root。基于 `VpnService` 的 DNS-only 方案：GitHub 域名由本地返回优选 IP，其他域名转发到当前网络 DNS（并带公共 DNS 回退），**普通流量不经过 VPN**。A/AAAA/HTTPS 查询分别处理，IPv4 优先。 |
@@ -51,17 +51,17 @@ GitHubGreen 把「线路优选、Hosts 管理」集中在一个界面里。Windo
 
 | 文件 | 说明 |
 | --- | --- |
-| `dist/GitHubGreen-2.3.0-windows-amd64.zip` | Windows 10+ x64 绿色版（C# WPF 单文件 `GitHubGreen.exe`，含托盘，仅 Hosts 模式） |
-| `dist/GitHubGreen-2.3.0-android.apk` | Android 10+ APK（自签名 release 构建，约 2.2 MB） |
+| `dist/GitHubGreen-2.3.1-windows-amd64.zip` | Windows 10+ x64 绿色版（C# WPF 单文件 `GitHubGreen.exe`，含托盘，仅 Hosts 模式） |
+| `dist/GitHubGreen-2.3.1-android.apk` | Android 10+ APK（自签名 release 构建，约 2.2 MB） |
 | `dist/SHA256SUMS.txt` | 上述产物的 SHA-256 校验值 |
 
 Release 页面：<https://github.com/jiangood/GitHubGreen/releases>
 
 ### Windows
 
-1. 解压 `GitHubGreen-2.3.0-windows-amd64.zip` 到任意可写目录。
+1. 解压 `GitHubGreen-2.3.1-windows-amd64.zip` 到任意可写目录。
 2. 双击 **`GitHubGreen.exe`**。主界面打开，同时任务栏通知区域出现 **GitHubGreen 托盘图标**。
-3. 在「加速」标签页点击 **一键加速**：自动优选线路并写入系统 Hosts（非管理员时会弹出 UAC 授权）。关闭窗口不会退出——程序隐藏到系统托盘，Hosts 加速继续生效。
+3. 在「一键加速」标签页点击主按钮 **一键加速**：自动优选线路并写入系统 Hosts（非管理员时会弹出 UAC 授权）。开启后主按钮变为 **停止加速**，次要按钮变为 **更新 Hosts**。关闭窗口不会退出——程序隐藏到系统托盘，Hosts 加速继续生效。
 4. 左键单击托盘图标可重新打开主界面；右键菜单可直接「启动加速 / 停止加速」或「退出 GitHubGreen」。
 5. 停止加速：点击「停止加速」或卡片中的「移除」，仅移除 GitHubGreen 标记区块。退出：托盘菜单「退出 GitHubGreen」或「设置与更新」标签页的「退出程序」。
 
@@ -69,7 +69,7 @@ Release 页面：<https://github.com/jiangood/GitHubGreen/releases>
 
 ### Android
 
-1. 将 `GitHubGreen-2.3.0-android.apk` 传到手机，允许「安装未知来源应用」后安装（要求 Android 10 及以上，arm64/arm/x86 通用）。
+1. 将 `GitHubGreen-2.3.1-android.apk` 传到手机，允许「安装未知来源应用」后安装（要求 Android 10 及以上，arm64/arm/x86 通用）。
 2. 首次打开会请求通知权限——请允许，以便前台服务通知常驻（Android 13+ 若拒绝，服务仍可运行，但通知栏可能不显示）。
 3. 点击 **开启 DNS 加速**：
    - 若尚未测速，会先自动测速（约 15–25 秒），随后弹出系统 VPN 授权对话框；
@@ -89,11 +89,10 @@ Release 页面：<https://github.com/jiangood/GitHubGreen/releases>
 
 ## 使用指南（Windows 标签页界面）
 
-Windows 端把功能拆成 3 个标签页，顶部显示版本与加速状态，底部显示状态提示，全部使用 WPF 默认控件样式：
+Windows 端把功能精简为 2 个标签页，顶部显示版本与加速状态，底部显示状态提示，全部使用 WPF 默认控件样式：
 
-1. **加速**：一键加速 / 停止加速 / 重新测速按钮，Hosts 状态与最近测速时间；Hosts 卡片显示系统 hosts 路径、写入/更新/移除按钮、备份恢复下拉框与说明。
-2. **优选线路**：完整的域名线路表（域名、来源、IP、延迟、状态与失败原因）。
-3. **设置与更新**：检查更新、显示下载地址与「打开下载页」；显示数据目录并可打开或退出程序。
+1. **一键加速**：顶部为状态标题与说明，主按钮按状态切换「一键加速 / 停止加速」，次要按钮为「仅测速 / 更新 Hosts」；下方三项指标显示可用线路、Hosts 状态与最近测速。折叠区「Hosts 详情与备份」提供 hosts 路径、备份恢复下拉框与说明；折叠区「优选线路」展示完整线路表（域名、来源、IP、延迟、状态与失败原因）。
+2. **设置与更新**：检查更新、显示下载地址与「打开下载页」；显示数据目录并可打开或退出程序。
 
 ### 一键加速（Windows，Hosts 模式）
 
@@ -144,7 +143,7 @@ VERSION                                   # 当前版本号（三端共享）
 ```bash
 ./scripts/test.sh                                # Core 单元测试 + WPF 编译 + Android JS 语法检查
 ./scripts/build.sh                               # 构建 Windows zip + Android APK + 校验和
-VERSION=2.3.0 ./scripts/build.sh                 # 临时覆盖版本号（构建前同步写入 VERSION）
+VERSION=2.3.1 ./scripts/build.sh                 # 临时覆盖版本号（构建前同步写入 VERSION）
 SKIP_ANDROID=1 ./scripts/build.sh                # 只构建 Windows 包
 DOTNET=/path/to/dotnet ANDROID_HOME=/path/to/sdk ./scripts/build.sh
 ```
