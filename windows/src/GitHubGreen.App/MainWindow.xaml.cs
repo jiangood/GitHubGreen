@@ -2,16 +2,14 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
-using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Brush = System.Windows.Media.Brush;
+using Brushes = System.Windows.Media.Brushes;
 using Button = System.Windows.Controls.Button;
 using Clipboard = System.Windows.Clipboard;
-using KeyEventArgs = System.Windows.Input.KeyEventArgs;
 using GitHubGreen.Core;
 
 namespace GitHubGreen.App;
@@ -22,17 +20,12 @@ public partial class MainWindow : Window
     private readonly Func<Task> _requestQuit;
     private readonly DispatcherTimer _liveTimer;
     private readonly DispatcherTimer _toastTimer;
-    private readonly ObservableCollection<DownloadVm> _downloadVms = new();
     private readonly ObservableCollection<BackupVm> _backupVms = new();
-    private ConvertResult? _convertResult;
     private bool _quitting;
     private bool _trayHintShown;
     private bool _busyLocal;
     private bool _updateBusy;
     private long _lastScanAt = -1;
-    private long _lastBytes;
-    private long _lastBytesTick;
-    private string _lastMirrorSignature = "";
     private string _lastBackupSignature = "";
     private string _selectedBackup = "";
 
@@ -47,14 +40,12 @@ public partial class MainWindow : Window
         _toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4.2) };
         _toastTimer.Tick += (_, _) => { _toastTimer.Stop(); ToastBorder.Visibility = Visibility.Collapsed; };
 
-        DownloadsList.ItemsSource = _downloadVms;
         HostsBackupCombo.ItemsSource = _backupVms;
         HostsBackupCombo.SelectionChanged += (_, _) =>
         {
             if (HostsBackupCombo.SelectedItem is BackupVm vm) _selectedBackup = vm.Name;
         };
 
-        LoadSettingsControls();
         RefreshAll();
         Loaded += (_, _) =>
         {
@@ -77,7 +68,7 @@ public partial class MainWindow : Window
         if (!_trayHintShown)
         {
             _trayHintShown = true;
-            ShowToast("仍在后台运行", "GitHubGreen 已最小化到系统托盘，加速与下载会继续运行。");
+            ShowToast("仍在后台运行", "GitHubGreen 已最小化到系统托盘，Hosts 加速会继续生效。");
         }
     }
 
@@ -102,58 +93,26 @@ public partial class MainWindow : Window
         ToastMessage.Text = message;
         ToastBorder.BorderBrush = type switch
         {
-            "error" => Ui.BrushOf("#B4534B"),
-            "warn" => Ui.BrushOf("#8A6A25"),
-            "success" => Ui.BrushOf("#2A6B4E"),
-            _ => Ui.BrushOf("#2A6B4E"),
+            "error" => Brushes.Firebrick,
+            "warn" => Brushes.DarkGoldenrod,
+            "success" => Brushes.SeaGreen,
+            _ => Brushes.SeaGreen,
         };
         ToastBorder.Visibility = Visibility.Visible;
         _toastTimer.Stop();
         _toastTimer.Start();
     }
 
-    public void StartAutoAccelerateIfNeeded()
-    {
-        AppState st;
-        try { st = _core.State; } catch { return; }
-        if (!st.Settings.AutoAccelerate || st.Proxy.Running) return;
-        _ = AutoAccelerateAsync();
-    }
-
-    private async Task AutoAccelerateAsync()
-    {
-        await Task.Delay(800);
-        if (_quitting || _core.Proxy.Running) return;
-        await RunActionAsync(() => _core.AccelerateAsync(), "自动加速失败");
-    }
-
     public async Task ToggleAccelerationFromTrayAsync()
     {
         if (_busyLocal) return;
-        if (_core.Proxy.Running)
-        {
-            _core.StopAccelerate();
-            RefreshLive();
-            return;
-        }
-        await RunActionAsync(() => _core.AccelerateAsync(), "加速失败");
+        if (_core.State.Hosts.Applied)
+            await RunActionAsync(() => _core.HostsRemoveAsync(), "停止加速失败");
+        else
+            await RunActionAsync(() => _core.AccelerateAsync(), "加速失败");
     }
 
     // ------------------------------------------------------------------ refresh
-
-    private void LoadSettingsControls()
-    {
-        var st = _core.State;
-        SettingPort.Text = st.Settings.ProxyPort.ToString();
-        SettingAuto.IsChecked = st.Settings.AutoAccelerate;
-        SettingMirrors.Text = string.Join(Environment.NewLine, st.Settings.CustomMirrors);
-        SettingsMeta.Text = $"{st.Platform.OS} · {st.Platform.Arch} · v{st.Version}";
-        PortableBadgeText.Text = st.Platform.Portable ? "绿色便携模式" : "用户目录模式";
-        PathData.Text = st.Platform.DataDir;
-        PathDownloads.Text = st.Platform.DownloadsDir;
-        FooterVersion.Text = $"v{st.Version}";
-        VersionChip.Text = $"v{st.Version}";
-    }
 
     private void RefreshAll()
     {
@@ -162,9 +121,7 @@ public partial class MainWindow : Window
             var st = _core.State;
             RefreshSettingsMeta(st);
             RefreshRoutes(st);
-            RefreshMirrors(st);
             RefreshHostsBackups(st);
-            RefreshDownloads(st);
             RefreshLive();
         }
         catch (Exception ex)
@@ -178,7 +135,6 @@ public partial class MainWindow : Window
         SettingsMeta.Text = $"{st.Platform.OS} · {st.Platform.Arch} · v{st.Version}";
         PortableBadgeText.Text = st.Platform.Portable ? "绿色便携模式" : "用户目录模式";
         PathData.Text = st.Platform.DataDir;
-        PathDownloads.Text = st.Platform.DownloadsDir;
         FooterVersion.Text = $"v{st.Version}";
         VersionChip.Text = $"v{st.Version}";
     }
@@ -204,40 +160,14 @@ public partial class MainWindow : Window
             var rows = new List<RouteVm>(scan.Domains.Count);
             foreach (var d in scan.Domains)
             {
-                var vm = new RouteVm
+                rows.Add(new RouteVm
                 {
                     Domain = d.Domain,
                     Source = !string.IsNullOrWhiteSpace(d.Source) ? d.Source : (d.Ok ? "已验证" : d.Error),
                     Ip = d.Ok ? d.Ip : "—",
                     LatencyText = d.Ok ? $"{d.LatencyMs} ms" : "失败",
-                };
-                if (d.Ok)
-                {
-                    vm.BarWidth = d.LatencyMs <= 0 ? 6 : Ui.Clamp(d.LatencyMs / 1200.0 * 72.0, 8, 72);
-                    if (d.TlsOnly)
-                    {
-                        vm.LatencyBrush = Ui.BrushOf("#FBBF24");
-                        vm.StatusText = "仅 TLS";
-                        vm.StatusBg = Ui.BrushOf("#3A2E12");
-                        vm.StatusFg = Ui.BrushOf("#FCD34D");
-                    }
-                    else
-                    {
-                        vm.LatencyBrush = d.LatencyMs <= 400 ? Ui.BrushOf("#34D399") : d.LatencyMs <= 900 ? Ui.BrushOf("#A3E635") : Ui.BrushOf("#FBBF24");
-                        vm.StatusText = "可用";
-                        vm.StatusBg = Ui.BrushOf("#123B2B");
-                        vm.StatusFg = Ui.BrushOf("#86EFAC");
-                    }
-                }
-                else
-                {
-                    vm.BarWidth = 0;
-                    vm.LatencyBrush = Ui.BrushOf("#3A1717");
-                    vm.StatusText = "不可用";
-                    vm.StatusBg = Ui.BrushOf("#3A1717");
-                    vm.StatusFg = Ui.BrushOf("#FCA5A5");
-                }
-                rows.Add(vm);
+                    StatusText = d.Ok ? (d.TlsOnly ? "仅 TLS" : "可用") : "不可用",
+                });
             }
             RoutesList.ItemsSource = rows;
             RoutesEmpty.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -246,22 +176,6 @@ public partial class MainWindow : Window
             HeroOk.Text = $"{ok.Count} / {scan.Domains.Count}";
             HeroFastest.Text = ok.Count > 0 ? $"最快 {ok.Min(d => d.LatencyMs)} ms" : "最快 -- ms";
         }
-    }
-
-    private void RefreshMirrors(AppState st)
-    {
-        var ok = st.Mirrors.Count(m => m.Ok);
-        MirrorBadgeText.Text = $"{ok} / {st.Mirrors.Count} 可用";
-        var sig = string.Join("|", st.Mirrors.Select(m => $"{m.Id}:{m.Ok}:{m.LatencyMs}:{m.Error}:{m.TestedAt}"));
-        if (sig == _lastMirrorSignature) return;
-        _lastMirrorSignature = sig;
-        MirrorChips.ItemsSource = st.Mirrors.Select(m => new MirrorChipVm
-        {
-            Name = m.Builtin ? m.Name : m.Name + " · 自定义",
-            Value = m.Ok ? $"{m.LatencyMs} ms" : (string.IsNullOrWhiteSpace(m.Error) ? "不可用" : "不可用"),
-            DotBrush = Ui.BrushOf(m.Ok ? "#34D399" : "#F87171"),
-            ValueBrush = Ui.BrushOf(m.Ok ? "#86EFAC" : "#FCA5A5"),
-        }).ToList();
     }
 
     private void RefreshHostsBackups(AppState st)
@@ -280,142 +194,56 @@ public partial class MainWindow : Window
         if (HostsBackupCombo.SelectedItem is BackupVm chosen) _selectedBackup = chosen.Name;
     }
 
-    private void RefreshDownloads(AppState st)
-    {
-        var tasks = st.Downloads;
-        DownloadsEmpty.Visibility = tasks.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        var sameSet = tasks.Count == _downloadVms.Count;
-        if (sameSet)
-        {
-            for (int i = 0; i < tasks.Count; i++)
-            {
-                if (_downloadVms[i].Id != tasks[i].Id) { sameSet = false; break; }
-            }
-        }
-        if (!sameSet)
-        {
-            _downloadVms.Clear();
-            foreach (var t in tasks) _downloadVms.Add(DownloadVm.From(t));
-            return;
-        }
-        for (int i = 0; i < tasks.Count; i++) _downloadVms[i].UpdateFrom(tasks[i]);
-    }
-
     private void RefreshLive()
     {
         AppState st;
         try { st = _core.State; } catch { return; }
         RefreshSettingsMeta(st);
 
-        var running = st.Proxy.Running;
+        var hosts = st.Hosts;
+        var applied = hosts.Applied;
         var busy = _busyLocal || st.Busy.Scanning || st.Busy.Accelerating;
-        var port = st.Settings.ProxyPort;
-        var localAddr = $"127.0.0.1:{port}";
 
-        // Top status pill.
-        if (running)
+        // Top status.
+        if (applied)
         {
             TopStatusText.Text = "加速中";
-            TopStatusDot.Fill = Ui.BrushOf("#34D399");
-            TopStatusPill.Background = Ui.BrushOf("#0B2419");
-            TopStatusPill.BorderBrush = Ui.BrushOf("#23563F");
+            TopStatusDot.Fill = Brushes.SeaGreen;
         }
         else if (busy)
         {
             TopStatusText.Text = st.Busy.Scanning ? "测速中…" : "加速中…";
-            TopStatusDot.Fill = Ui.BrushOf("#FBBF24");
-            TopStatusPill.Background = Ui.BrushOf("#201B0B");
-            TopStatusPill.BorderBrush = Ui.BrushOf("#5A4A1E");
+            TopStatusDot.Fill = Brushes.DarkGoldenrod;
         }
         else
         {
             TopStatusText.Text = "未加速";
-            TopStatusDot.Fill = Ui.BrushOf("#64748B");
-            TopStatusPill.Background = Ui.BrushOf("#0B1F17");
-            TopStatusPill.BorderBrush = Ui.BrushOf("#20392E");
+            TopStatusDot.Fill = Brushes.Gray;
         }
 
-        // Hero buttons.
-        BtnAccelerate.Visibility = running ? Visibility.Collapsed : Visibility.Visible;
-        BtnStop.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
+        // Hero buttons and metrics.
+        BtnAccelerate.Visibility = applied ? Visibility.Collapsed : Visibility.Visible;
+        BtnStop.Visibility = applied ? Visibility.Visible : Visibility.Collapsed;
         BtnAccelerate.IsEnabled = !busy;
         BtnStop.IsEnabled = !busy;
         BtnRescan.IsEnabled = !busy;
         BtnAccelerate.Content = st.Busy.Accelerating ? "正在加速…" : "一键加速";
         BtnRescan.Content = st.Busy.Scanning ? "正在测速…" : "重新测速";
-        HeroProxy.Text = running ? "运行中" : "未启动";
-        HeroProxyAddr.Text = localAddr;
-
-        // Throughput (updated from live snapshots).
-        var proxy = st.Proxy;
-        var totalBytes = proxy.BytesUp + proxy.BytesDown;
-        var now = TimeUtil.TickMs();
-        if (running && _lastBytesTick > 0 && now > _lastBytesTick)
-        {
-            var delta = Math.Max(0, totalBytes - _lastBytes);
-            var rate = (long)(delta * 1000.0 / (now - _lastBytesTick));
-            HeroRate.Text = $"{FormatBytes(rate)}/s";
-        }
-        else if (!running)
-        {
-            HeroRate.Text = "0 B/s";
-        }
-        _lastBytes = totalBytes;
-        _lastBytesTick = running ? now : 0;
-        HeroTotal.Text = running ? $"累计 {FormatBytes(totalBytes)}" : "累计 0 B";
-
-        HeroDesc.Text = running
-            ? $"已启用本地智能代理 {localAddr} 并接管 Git 的 GitHub 流量；HTTPS 端到端加密，不装证书、不改系统代理。"
-            : "优选 GitHub 线路并启动本地智能代理，HTTPS 端到端加密，不装证书。停止或退出时自动还原 Git 配置。";
-
-        // Proxy card.
-        ProxyDot.Fill = Ui.BrushOf(running ? "#34D399" : "#64748B");
-        ProxyStatus.Text = running ? "运行中" : "未启动";
-        ProxyAddr.Text = localAddr;
-        BtnProxyToggle.Content = running ? "停止代理" : "启动代理";
-        BtnProxyToggle.IsEnabled = !busy;
-        BtnCopyProxy.IsEnabled = running;
-        ProxyMeta.Text = running
-            ? $"仅监听 127.0.0.1 · 活动连接 {proxy.Active} · 累计连接 {proxy.Total} · 上行 {FormatBytes(proxy.BytesUp)} / 下行 {FormatBytes(proxy.BytesDown)}"
-            : $"PAC 自动分流地址 http://{localAddr}/pac";
-
-        // Git card.
-        var git = st.Git;
-        GitUrl.Text = $"http://127.0.0.1:{port}";
-        if (!git.Installed)
-        {
-            GitDot.Fill = Ui.BrushOf("#FBBF24");
-            GitStatus.Text = "未检测到 Git";
-            BtnGitToggle.Content = "配置 Git 代理";
-            BtnGitToggle.IsEnabled = false;
-            GitMeta.Text = "未检测到 Git；可直接在支持 HTTP 代理的工具中使用右侧地址。";
-        }
-        else if (git.Managed)
-        {
-            GitDot.Fill = Ui.BrushOf("#34D399");
-            GitStatus.Text = "已接管 Git";
-            BtnGitToggle.Content = "还原 Git 配置";
-            BtnGitToggle.IsEnabled = !busy;
-            GitMeta.Text = $"已为 {git.Domains.Count} 个 GitHub 域名写入全局代理{(git.BackedUp ? " · 原配置已备份" : "")}";
-        }
-        else
-        {
-            GitDot.Fill = Ui.BrushOf("#64748B");
-            GitStatus.Text = "未配置";
-            BtnGitToggle.Content = "配置 Git 代理";
-            BtnGitToggle.IsEnabled = !busy;
-            GitMeta.Text = git.BackedUp ? "检测到历史备份；配置时会更新代理并保留原始值。" : "修改前自动备份原始值（含多值配置），可随时一键还原。";
-        }
+        HeroHosts.Text = applied ? "已生效" : "未写入";
+        HeroHostsMeta.Text = applied ? $"{hosts.Entries} 条记录" : "写入后浏览器生效";
+        HeroUpdated.Text = st.Scan != null ? FormatLocalTime(st.Scan.At) : "尚未测速";
+        HeroDesc.Text = applied
+            ? $"Hosts 已写入 {hosts.Entries} 条优选 IP；浏览器与系统应用直接生效，停止加速会移除标记区块。"
+            : "优选 GitHub 线路并写入系统 Hosts；仅替换 GitHubGreen 标记区块，修改前自动备份。";
 
         // Hosts card.
-        var hosts = st.Hosts;
         HostsPath.Text = hosts.Path;
         BtnHostsToggle.IsEnabled = !busy;
         BtnHostsRemove.IsEnabled = !busy;
         BtnHostsRestore.IsEnabled = !busy;
-        if (hosts.Applied)
+        if (applied)
         {
-            HostsDot.Fill = Ui.BrushOf("#34D399");
+            HostsDot.Fill = Brushes.SeaGreen;
             HostsStatus.Text = "已写入 Hosts";
             HostsBadgeText.Text = $"{hosts.Entries} 条";
             BtnHostsToggle.Content = "更新 Hosts";
@@ -425,7 +253,7 @@ public partial class MainWindow : Window
         }
         else
         {
-            HostsDot.Fill = Ui.BrushOf("#64748B");
+            HostsDot.Fill = Brushes.Gray;
             HostsStatus.Text = "未写入";
             HostsBadgeText.Text = "可选";
             BtnHostsToggle.Content = "写入 Hosts";
@@ -435,18 +263,14 @@ public partial class MainWindow : Window
                 : "仅替换 # GitHubGreen Start/End 区块，外部内容逐字节保留，自动备份（最多 30 份）。";
         }
 
-        // Update controls.
         RefreshUpdateControls(st, busy);
     }
 
     private void RefreshUpdateControls(AppState st, bool busy)
     {
         var u = st.Update;
-        var checkVisible = Visibility.Visible;
-        var applyVisible = Visibility.Collapsed;
-        var restartVisible = Visibility.Collapsed;
-        var checkEnabled = !_updateBusy && !busy && u.State != "checking" && u.State != "downloading" && u.State != "installing";
-        var applyEnabled = !_updateBusy && !busy;
+        var openVisible = Visibility.Collapsed;
+        var checkEnabled = !_updateBusy && !busy && u.State != "checking";
         string text;
         switch (u.State)
         {
@@ -454,39 +278,34 @@ public partial class MainWindow : Window
                 text = $"正在检查更新… 当前版本 v{u.CurrentVersion}";
                 break;
             case "available":
+                var url = UpdateService.GetDownloadUrl(u) ?? "";
                 text = $"发现新版本 v{u.LatestVersion}（当前 v{u.CurrentVersion}）{(!string.IsNullOrEmpty(u.Notes) ? " · " + FirstLine(u.Notes) : "")}";
-                applyVisible = Visibility.Visible;
-                break;
-            case "downloading":
-                text = $"正在下载更新包 {u.AssetName}…";
-                break;
-            case "installing":
-                text = "校验通过，正在替换程序…";
-                break;
-            case "installed":
-                text = $"已安装 v{u.LatestVersion}，重启后生效。";
-                restartVisible = Visibility.Visible;
-                checkVisible = Visibility.Collapsed;
+                if (!string.IsNullOrEmpty(url))
+                {
+                    text += $"\n下载地址：{url}\n请手动下载并解压覆盖当前程序，重启后生效。";
+                    openVisible = Visibility.Visible;
+                }
+                else
+                {
+                    text += "\n未找到可用的下载地址，请打开 Release 页面手动下载。";
+                }
                 break;
             case "upToDate":
                 text = $"当前已是最新版本 v{u.CurrentVersion}。";
                 break;
             case "error":
-                text = string.IsNullOrWhiteSpace(u.Error) ? "更新失败，请稍后重试。" : u.Error;
+                text = string.IsNullOrWhiteSpace(u.Error) ? "检查更新失败，请稍后重试。" : u.Error;
                 break;
             default:
-                text = $"通过 GitHub Release 自动更新 · 当前版本 v{u.CurrentVersion}";
+                text = $"通过 GitHub Release 提供 Windows 更新下载地址 · 当前版本 v{u.CurrentVersion}";
                 break;
         }
-        if (_updateBusy && u.State is not ("checking" or "downloading" or "installing" or "installed"))
-            checkEnabled = false;
+        if (_updateBusy && u.State != "checking") checkEnabled = false;
         UpdateText.Text = text;
-        BtnCheckUpdate.Visibility = checkVisible;
+        BtnCheckUpdate.Visibility = Visibility.Visible;
         BtnCheckUpdate.IsEnabled = checkEnabled;
-        BtnApplyUpdate.Visibility = applyVisible;
-        BtnApplyUpdate.IsEnabled = applyEnabled;
-        BtnRestartUpdate.Visibility = restartVisible;
-        BtnRestartUpdate.IsEnabled = !_updateBusy;
+        BtnOpenDownload.Visibility = openVisible;
+        BtnOpenDownload.IsEnabled = !busy && !_updateBusy;
     }
 
     // ------------------------------------------------------------------ async helpers
@@ -511,37 +330,21 @@ public partial class MainWindow : Window
         }
     }
 
-    // ------------------------------------------------------------------ hero / channels events
+    // ------------------------------------------------------------------ events
 
     private async void BtnAccelerate_Click(object sender, RoutedEventArgs e)
     {
         await RunActionAsync(() => _core.AccelerateAsync(), "加速失败");
     }
 
-    private void BtnStop_Click(object sender, RoutedEventArgs e)
+    private async void BtnStop_Click(object sender, RoutedEventArgs e)
     {
-        try { _core.StopAccelerate(); RefreshAll(); }
-        catch (Exception ex) { ShowToast("停止失败", ex.Message, "error"); }
+        await RunActionAsync(() => _core.HostsRemoveAsync(), "停止加速失败");
     }
 
     private async void BtnRescan_Click(object sender, RoutedEventArgs e)
     {
         await RunActionAsync(() => _core.ScanAsync(), "测速失败");
-    }
-
-    private void BtnCopyProxy_Click(object sender, RoutedEventArgs e)
-    {
-        CopyText($"http://127.0.0.1:{_core.State.Settings.ProxyPort}", "代理地址已复制");
-    }
-
-    private void BtnCopyPac_Click(object sender, RoutedEventArgs e)
-    {
-        CopyText($"http://127.0.0.1:{_core.State.Settings.ProxyPort}/pac", "PAC 地址已复制");
-    }
-
-    private void BtnCopyGit_Click(object sender, RoutedEventArgs e)
-    {
-        CopyText($"http://127.0.0.1:{_core.State.Settings.ProxyPort}", "Git 代理地址已复制");
     }
 
     private void BtnCopyHostsPath_Click(object sender, RoutedEventArgs e)
@@ -559,31 +362,6 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             ShowToast("复制失败", ex.Message, "error");
-        }
-    }
-
-    private async void BtnProxyToggle_Click(object sender, RoutedEventArgs e)
-    {
-        if (_core.Proxy.Running)
-        {
-            await RunActionAsync(() => { _core.ProxyStop(); return Task.CompletedTask; }, "停止代理失败");
-        }
-        else
-        {
-            await RunActionAsync(() => { _core.ProxyStart(); return Task.CompletedTask; }, "启动代理失败");
-        }
-    }
-
-    private async void BtnGitToggle_Click(object sender, RoutedEventArgs e)
-    {
-        var managed = _core.State.Git.Managed;
-        if (managed)
-        {
-            await RunActionAsync(() => { _core.GitRevert(); return Task.CompletedTask; }, "还原 Git 配置失败");
-        }
-        else
-        {
-            await RunActionAsync(() => { _core.GitApply(); return Task.CompletedTask; }, "配置 Git 代理失败");
         }
     }
 
@@ -607,135 +385,6 @@ public partial class MainWindow : Window
         await RunActionAsync(() => _core.HostsRestoreAsync(backup.Name), "恢复 Hosts 失败");
     }
 
-    // ------------------------------------------------------------------ convert & downloads
-
-    private void ConvertInput_KeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key == Key.Enter)
-        {
-            e.Handled = true;
-            DoConvert();
-        }
-    }
-
-    private void BtnConvert_Click(object sender, RoutedEventArgs e) => DoConvert();
-
-    private void DoConvert()
-    {
-        ConvertError.Visibility = Visibility.Collapsed;
-        try
-        {
-            var result = _core.Convert(ConvertInput.Text);
-            _convertResult = result;
-            ConvertPanel.Visibility = Visibility.Visible;
-            var reco = result.Recommended >= 0 && result.Recommended < result.Candidates.Count ? result.Candidates[result.Recommended] : null;
-            RecoName.Text = reco?.Name ?? "—";
-            RecoMeta.Text = reco == null ? "" : reco.Direct ? "直连" : (reco.Available ? $"{reco.LatencyMs} ms" : "当前不可用");
-            ConvertHost.Text = result.IsGitHub ? $"目标域名 {result.TargetHost}" : $"非 GitHub 域名 · 仅提供直连（{result.TargetHost}）";
-            var links = new List<ConvertLinkVm>();
-            for (int i = 0; i < result.Candidates.Count; i++)
-            {
-                var c = result.Candidates[i];
-                var isReco = i == result.Recommended;
-                links.Add(new ConvertLinkVm
-                {
-                    Index = i,
-                    DisplayName = c.Name + (isReco ? " · 推荐" : "") + (c.Direct ? "" : (c.Available ? "" : " · 不可用")),
-                    Url = c.Url,
-                    CanDownload = true,
-                    RowBg = Ui.BrushOf(isReco ? "#0E261C" : "#0A1812"),
-                    RowBorder = Ui.BrushOf(isReco ? "#2A6B4E" : "#20392E"),
-                });
-            }
-            ConvertLinks.ItemsSource = links;
-        }
-        catch (Exception ex)
-        {
-            _convertResult = null;
-            ConvertPanel.Visibility = Visibility.Collapsed;
-            ConvertError.Text = ex.Message;
-            ConvertError.Visibility = Visibility.Visible;
-        }
-    }
-
-    private void CopyLink_Click(object sender, RoutedEventArgs e)
-    {
-        if (_convertResult == null || sender is not Button { Tag: int index }) return;
-        if (index < 0 || index >= _convertResult.Candidates.Count) return;
-        CopyText(_convertResult.Candidates[index].Url, "链接已复制");
-    }
-
-    private async void DownloadLink_Click(object sender, RoutedEventArgs e)
-    {
-        if (_convertResult == null || sender is not Button { Tag: int index } btn) return;
-        if (index < 0 || index >= _convertResult.Candidates.Count) return;
-        var candidate = _convertResult.Candidates[index];
-        try
-        {
-            _core.StartDownload(candidate.Url, "direct");
-            ShowToast("已加入下载", candidate.Name, "success");
-            RefreshLive();
-        }
-        catch (Exception ex)
-        {
-            ShowToast("创建下载任务失败", ex.Message, "error");
-        }
-        await Task.CompletedTask;
-    }
-
-    private void BtnDownload_Click(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            var input = ConvertInput.Text;
-            var task = _core.StartDownload(input, "auto");
-            ShowToast("已加入下载", task.Filename, "success");
-            RefreshLive();
-        }
-        catch (Exception ex)
-        {
-            ConvertError.Text = ex.Message;
-            ConvertError.Visibility = Visibility.Visible;
-            ShowToast("创建下载任务失败", ex.Message, "error");
-        }
-    }
-
-    private void CancelDownload_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button { Tag: string id }) { _core.CancelDownload(id); RefreshLive(); }
-    }
-
-    private void RetryDownload_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not Button { Tag: string id }) return;
-        try { _core.RetryDownload(id); RefreshLive(); }
-        catch (Exception ex) { ShowToast("重试失败", ex.Message, "error"); }
-    }
-
-    private void RemoveDownload_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button { Tag: string id }) { _core.RemoveDownload(id); RefreshLive(); }
-    }
-
-    private void OpenDownload_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not Button { Tag: string id }) return;
-        var task = _core.DownloadTasks().FirstOrDefault(t => t.Id == id);
-        if (task == null) return;
-        if (!File.Exists(task.Path))
-        {
-            ShowToast("文件不存在", task.Path, "warn");
-            return;
-        }
-        try { Process.Start(new ProcessStartInfo(task.Path) { UseShellExecute = true }); }
-        catch (Exception ex) { ShowToast("打开文件失败", ex.Message, "error"); }
-    }
-
-    private void BtnOpenDownloads_Click(object sender, RoutedEventArgs e)
-    {
-        OpenDirectory(_core.DownloadsDir);
-    }
-
     private void BtnOpenData_Click(object sender, RoutedEventArgs e)
     {
         OpenDirectory(_core.DataDir);
@@ -754,48 +403,6 @@ public partial class MainWindow : Window
         }
     }
 
-    // ------------------------------------------------------------------ settings & update & quit
-
-    private async void BtnSaveSettings_Click(object sender, RoutedEventArgs e)
-    {
-        SettingsError.Visibility = Visibility.Collapsed;
-        if (!int.TryParse(SettingPort.Text.Trim(), out var port))
-        {
-            SettingsError.Text = "代理端口必须是 1024–65535 之间的整数";
-            SettingsError.Visibility = Visibility.Visible;
-            return;
-        }
-        var mirrors = SettingMirrors.Text.Replace("\r\n", "\n").Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
-        List<string> before;
-        try { before = _core.State.Settings.CustomMirrors.ToList(); } catch { before = new List<string>(); }
-        try
-        {
-            _busyLocal = true;
-            RefreshLive();
-            var (settings, warning) = await _core.UpdateSettingsAsync(port, SettingAuto.IsChecked == true, mirrors);
-            LoadSettingsControls();
-            if (!string.IsNullOrEmpty(warning)) ShowToast("设置已保存（有警告）", warning, "warn");
-            else ShowToast("设置已保存", $"代理端口 {settings.ProxyPort} · 自定义镜像 {settings.CustomMirrors.Count} 个", "success");
-            var mirrorsChanged = !before.SequenceEqual(settings.CustomMirrors);
-            if (mirrorsChanged)
-            {
-                ShowToast("正在重新检测", "自定义镜像列表已更新，正在重新测速并验证镜像…");
-                try { await _core.ScanAsync(); } catch (InvalidOperationException) { }
-            }
-        }
-        catch (Exception ex)
-        {
-            SettingsError.Text = ex.Message;
-            SettingsError.Visibility = Visibility.Visible;
-            ShowToast("保存设置失败", ex.Message, "error");
-        }
-        finally
-        {
-            _busyLocal = false;
-            RefreshAll();
-        }
-    }
-
     private async void BtnCheckUpdate_Click(object sender, RoutedEventArgs e)
     {
         if (_updateBusy) return;
@@ -806,7 +413,7 @@ public partial class MainWindow : Window
             var ok = await _core.CheckUpdateAsync();
             var u = _core.State.Update;
             if (!ok) ShowToast("检查更新失败", u.Error, "error");
-            else if (u.HasUpdate) ShowToast("发现新版本", $"v{u.LatestVersion} 已发布，可点击「下载并安装」。", "success");
+            else if (u.HasUpdate) ShowToast("发现新版本", $"v{u.LatestVersion} 已发布，点击「打开下载页」前往下载并手动解压覆盖。", "success");
             else ShowToast("已是最新版本", $"当前版本 v{u.CurrentVersion}", "success");
         }
         catch (Exception ex)
@@ -820,43 +427,23 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void BtnApplyUpdate_Click(object sender, RoutedEventArgs e)
+    private void BtnOpenDownload_Click(object sender, RoutedEventArgs e)
     {
-        if (_updateBusy) return;
-        _updateBusy = true;
-        RefreshLive();
-        ShowToast("开始下载更新", "正在从 GitHub Release 下载并校验更新包…");
+        var url = UpdateService.GetDownloadUrl(_core.State.Update);
+        if (string.IsNullOrEmpty(url))
+        {
+            ShowToast("没有下载地址", "请先点击「检查更新」获取最新版本下载地址。", "error");
+            return;
+        }
         try
         {
-            await _core.ApplyUpdateAsync();
-            var u = _core.State.Update;
-            ShowToast("更新已安装", $"已安装 v{u.LatestVersion}，点击「立即重启」以新版本启动。", "success");
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+            ShowToast("已打开下载页面", "请在浏览器中手动下载并解压覆盖当前程序，然后重启 GitHubGreen。", "success");
         }
         catch (Exception ex)
         {
-            ShowToast("更新失败", ex.Message, "error");
-        }
-        finally
-        {
-            _updateBusy = false;
-            RefreshLive();
-        }
-    }
-
-    private async void BtnRestartUpdate_Click(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            if (!_core.ScheduleRestart())
-            {
-                ShowToast("重启失败", "无法启动新的程序进程，请手动重新打开 GitHubGreen。", "error");
-                return;
-            }
-            await _requestQuit();
-        }
-        catch (Exception ex)
-        {
-            ShowToast("重启失败", ex.Message, "error");
+            try { Clipboard.SetText(url); } catch { }
+            ShowToast("打开浏览器失败", "下载地址已复制到剪贴板：" + url + "（" + ex.Message + "）", "error");
         }
     }
 
@@ -890,54 +477,13 @@ public partial class MainWindow : Window
     }
 }
 
-public static class Ui
-{
-    private static readonly Dictionary<string, Brush> Cache = new();
-
-    public static double Clamp(double value, double min, double max) => value < min ? min : (value > max ? max : value);
-
-    public static Brush BrushOf(string hex)
-    {
-        lock (Cache)
-        {
-            if (Cache.TryGetValue(hex, out var cached)) return cached;
-            var brush = (Brush)new BrushConverter().ConvertFromString(hex)!;
-            brush.Freeze();
-            Cache[hex] = brush;
-            return brush;
-        }
-    }
-}
-
 public sealed class RouteVm
 {
     public string Domain { get; set; } = "";
     public string Source { get; set; } = "";
     public string Ip { get; set; } = "";
     public string LatencyText { get; set; } = "";
-    public double BarWidth { get; set; }
-    public Brush LatencyBrush { get; set; } = Ui.BrushOf("#34D399");
-    public Brush StatusBg { get; set; } = Ui.BrushOf("#123B2B");
-    public Brush StatusFg { get; set; } = Ui.BrushOf("#86EFAC");
     public string StatusText { get; set; } = "";
-}
-
-public sealed class MirrorChipVm
-{
-    public string Name { get; set; } = "";
-    public string Value { get; set; } = "";
-    public Brush DotBrush { get; set; } = Ui.BrushOf("#34D399");
-    public Brush ValueBrush { get; set; } = Ui.BrushOf("#86EFAC");
-}
-
-public sealed class ConvertLinkVm
-{
-    public int Index { get; set; }
-    public string DisplayName { get; set; } = "";
-    public string Url { get; set; } = "";
-    public bool CanDownload { get; set; } = true;
-    public Brush RowBg { get; set; } = Ui.BrushOf("#0A1812");
-    public Brush RowBorder { get; set; } = Ui.BrushOf("#20392E");
 }
 
 public sealed class BackupVm
@@ -945,118 +491,4 @@ public sealed class BackupVm
     public string Name { get; set; } = "";
     public string Display { get; set; } = "";
     public override string ToString() => Display;
-}
-
-public sealed class DownloadVm : INotifyPropertyChanged
-{
-    private string _filename = "";
-    private string _sub = "";
-    private string _badgeText = "";
-    private Brush _badgeBg = Ui.BrushOf("#0B2A2F");
-    private Brush _badgeFg = Ui.BrushOf("#7DD3FC");
-    private Visibility _cancelVis = Visibility.Collapsed;
-    private Visibility _retryVis = Visibility.Collapsed;
-    private Visibility _openVis = Visibility.Collapsed;
-    private double _percent;
-    private bool _indeterminate;
-    private string _meta = "";
-    private string _error = "";
-    private Visibility _hasErrorVis = Visibility.Collapsed;
-
-    public string Id { get; set; } = "";
-    public string Filename { get => _filename; set => Set(ref _filename, value); }
-    public string Sub { get => _sub; set => Set(ref _sub, value); }
-    public string BadgeText { get => _badgeText; set => Set(ref _badgeText, value); }
-    public Brush BadgeBg { get => _badgeBg; set => Set(ref _badgeBg, value); }
-    public Brush BadgeFg { get => _badgeFg; set => Set(ref _badgeFg, value); }
-    public Visibility CancelVis { get => _cancelVis; set => Set(ref _cancelVis, value); }
-    public Visibility RetryVis { get => _retryVis; set => Set(ref _retryVis, value); }
-    public Visibility OpenVis { get => _openVis; set => Set(ref _openVis, value); }
-    public double Percent { get => _percent; set => Set(ref _percent, value); }
-    public bool Indeterminate { get => _indeterminate; set => Set(ref _indeterminate, value); }
-    public string Meta { get => _meta; set => Set(ref _meta, value); }
-    public string Error { get => _error; set => Set(ref _error, value); }
-    public Visibility HasErrorVis { get => _hasErrorVis; set => Set(ref _hasErrorVis, value); }
-
-    public event PropertyChangedEventHandler? PropertyChanged;
-
-    public static DownloadVm From(DownloadTask t)
-    {
-        var vm = new DownloadVm { Id = t.Id };
-        vm.UpdateFrom(t);
-        return vm;
-    }
-
-    public void UpdateFrom(DownloadTask t)
-    {
-        Id = t.Id;
-        Filename = t.Filename;
-        Sub = string.IsNullOrWhiteSpace(t.Source) ? t.Url : $"来源 {t.Source} · {t.Url}";
-        switch (t.Status)
-        {
-            case "done":
-                BadgeText = "已完成";
-                BadgeBg = Ui.BrushOf("#123B2B");
-                BadgeFg = Ui.BrushOf("#86EFAC");
-                CancelVis = Visibility.Collapsed;
-                RetryVis = Visibility.Collapsed;
-                OpenVis = Visibility.Visible;
-                Percent = 100;
-                Indeterminate = false;
-                Meta = $"{FormatSize(t.Total)} · 已保存到 {t.Path}";
-                break;
-            case "failed":
-                BadgeText = "失败";
-                BadgeBg = Ui.BrushOf("#3A1717");
-                BadgeFg = Ui.BrushOf("#FCA5A5");
-                CancelVis = Visibility.Collapsed;
-                RetryVis = Visibility.Visible;
-                OpenVis = Visibility.Collapsed;
-                Percent = 0;
-                Indeterminate = false;
-                Meta = "可点击重试或移除";
-                break;
-            case "canceled":
-                BadgeText = "已取消";
-                BadgeBg = Ui.BrushOf("#1B2A24");
-                BadgeFg = Ui.BrushOf("#B8D4C4");
-                CancelVis = Visibility.Collapsed;
-                RetryVis = Visibility.Visible;
-                OpenVis = Visibility.Collapsed;
-                Percent = 0;
-                Indeterminate = false;
-                Meta = "已取消，可点击重试";
-                break;
-            default:
-                BadgeText = "下载中";
-                BadgeBg = Ui.BrushOf("#0B2A2F");
-                BadgeFg = Ui.BrushOf("#7DD3FC");
-                CancelVis = Visibility.Visible;
-                RetryVis = Visibility.Collapsed;
-                OpenVis = Visibility.Collapsed;
-                Percent = t.Total > 0 ? Ui.Clamp(t.Done * 100.0 / t.Total, 0, 100) : 0;
-                Indeterminate = t.Total <= 0;
-                Meta = $"{FormatSize(t.Done)} / {(t.Total > 0 ? FormatSize(t.Total) : "未知大小")} · {FormatSize(t.Speed)}/s";
-                break;
-        }
-        Error = t.Error;
-        HasErrorVis = string.IsNullOrWhiteSpace(t.Error) ? Visibility.Collapsed : Visibility.Visible;
-    }
-
-    private static string FormatSize(long bytes)
-    {
-        if (bytes < 1230) return $"{Math.Max(0, bytes)} B";
-        string[] units = { "KiB", "MiB", "GiB", "TiB" };
-        double value = Math.Max(0, bytes);
-        int unit = -1;
-        do { value /= 1024; unit++; } while (value >= 1024 && unit < units.Length - 1);
-        return $"{value:0.0} {units[unit]}";
-    }
-
-    private void Set<T>(ref T field, T value, [CallerMemberName] string? name = null)
-    {
-        if (EqualityComparer<T>.Default.Equals(field, value)) return;
-        field = value;
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
-    }
 }

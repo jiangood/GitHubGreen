@@ -1,6 +1,16 @@
-# 验证记录（2.2.0）
+# 验证记录（2.3.0）
 
 环境：Debian 12 容器（x86_64），.NET SDK `8.0.404`，JDK 21（`/opt/java`），Android SDK platform 36 / build-tools 35.0.0，Android 16 (API 36) x86_64 模拟器（`emulator-5554`），Node.js 22，git 2.39.5。当前容器没有 Windows 桌面会话，Windows WPF 客户端由 GitHub Actions `windows-latest` 真实 Windows Runner 编译并运行 `net8.0` + `net48` 单元测试；本机执行跨平台编译与发布。
+
+## 0. Windows 端简化（2.3.0）
+
+- **仅保留 Hosts 加速**：移除 `ProxyServer`、`GitService` 与本地代理/PAC/Git 配置逻辑；`AppCore` 的「一键加速」改为线路优选后写入系统 Hosts，停止加速/托盘切换只移除 `# GitHubGreen Start/End` 标记区块，保留备份、恢复与 UAC 提权写入。移除设置项中的代理端口、启动自动加速。
+- **移除镜像与下载页**：删除 Windows 端镜像检测/链接转换/内置下载器及「镜像与下载」标签页；界面精简为 3 个标签页（加速 / 优选线路 / 设置与更新）。
+- **更新仅提供下载地址**：`UpdateService` 只检查最新 Release、解析 Windows zip 资产并给出下载地址；界面显示下载链接与「打开下载页」按钮（默认浏览器打开），不在应用内下载、校验、解压、替换 exe 或重启。`UpdateInfo` 移除下载状态机与校验相关字段。
+- **默认界面样式**：`App.xaml` 移除自定义主题资源，`MainWindow.xaml` 全部改用 WPF 默认控件/样式（默认 TabControl、GroupBox、Button、ComboBox、TextBox 等）；Hosts 恢复备份下拉框为默认 `ComboBox`，文字清晰可读。
+- **本地测试**：`./scripts/test.sh` 通过（`net8.0` 15 项测试 + `net48` WPF 编译 + Android JS 语法检查）。
+- **Windows 打包**：`SKIP_ANDROID=1 ./scripts/build.sh` 生成 `dist/GitHubGreen-2.3.0-windows-amd64/GitHubGreen.exe`（约 201 KB）与 `dist/GitHubGreen-2.3.0-windows-amd64.zip`（约 145 KB，SHA-256 `9ce6b73b14e9291689aeebda1396545fd692eda3c1da5c3bd7c330f51a63e14a`）。
+- **未在本容器执行**：真实 Windows 桌面点击、默认控件视觉与 UAC Hosts 写入交互仍需在 Windows 上人工验证；本机只验证跨平台编译、单元测试与打包。
 
 ## 1. Windows 端（2.1.x 界面改进 + 2.0.2 体积优化）
 

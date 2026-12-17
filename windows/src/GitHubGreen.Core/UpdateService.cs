@@ -1,57 +1,63 @@
+using System.IO;
 using System.Net.Http;
-using System.Diagnostics;
-using System.IO.Compression;
-using System.Security.Cryptography;
-using System.Text;
 
 namespace GitHubGreen.Core;
 
 public sealed class UpdateService
 {
-    private readonly Func<string> _getExe;
-    private readonly Func<string> _getDataDir;
-    private readonly Func<string?> _getProxyUrl;
     private readonly Action<Action<UpdateInfo>> _mutate;
-    private readonly Func<UpdateInfo> _read;
 
-    public UpdateService(Func<string> getExe, Func<string> getDataDir, Func<string?> getProxyUrl, Action<Action<UpdateInfo>> mutate, Func<UpdateInfo> read)
+    public UpdateService(Action<Action<UpdateInfo>> mutate)
     {
-        _getExe = getExe; _getDataDir = getDataDir; _getProxyUrl = getProxyUrl; _mutate = mutate; _read = read;
+        _mutate = mutate;
     }
 
     public static bool IsNewer(string latest, string current) => NetUtil.VersionToNumber(latest) > NetUtil.VersionToNumber(current);
 
-    public static string? FindChecksum(string sumsText, string assetName)
+    public static string? PickWindowsAsset(JsonValue assets)
     {
-        foreach (var line in sumsText.Replace("\r\n", "\n").Split('\n'))
-        {
-            var f = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-            if (f.Length == 2 && f[1].TrimStart('*') == assetName) return f[0].ToLowerInvariant();
-        }
-        return null;
-    }
-
-    public static string? PickWindowsAsset(JsonValue assets, out string checksumsUrl)
-    {
-        checksumsUrl = "";
         string? asset = null;
         foreach (var a in assets.Items)
         {
             var name = a.TryGetProperty("name", out var n) ? n.AsString() ?? "" : "";
             var url = a.TryGetProperty("browser_download_url", out var u) ? u.AsString() ?? "" : "";
-            if (name == "SHA256SUMS.txt") checksumsUrl = url;
-            else if (name.StartsWith("GitHubGreen-") && name.EndsWith("-windows-amd64.zip")) asset = url;
+            if (name.StartsWith("GitHubGreen-") && name.EndsWith("-windows-amd64.zip")) asset = url;
         }
         return asset;
+    }
+
+    public static string? GetDownloadUrl(UpdateInfo? info)
+    {
+        if (info is null) return null;
+        if (IsHttpUrl(info.AssetUrl)) return info.AssetUrl;
+        if (IsHttpUrl(info.ReleaseUrl)) return info.ReleaseUrl;
+        return null;
+    }
+
+    private static bool IsHttpUrl(string? url)
+    {
+        return !string.IsNullOrWhiteSpace(url)
+            && Uri.TryCreate(url, UriKind.Absolute, out var uri)
+            && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp);
+    }
+
+    private static string FileNameFromUrl(string url)
+    {
+        try { return Path.GetFileName(new Uri(url).LocalPath); }
+        catch { return ""; }
     }
 
     public async Task CheckAsync(CancellationToken ct = default)
     {
         var current = AppInfo.Version;
-        _mutate(u => { u.CurrentVersion = current; u.State = "checking"; u.Error = ""; u.Detail = ""; });
+        _mutate(u =>
+        {
+            u.CurrentVersion = current; u.HasUpdate = false; u.LatestVersion = ""; u.ReleaseUrl = "";
+            u.Notes = ""; u.AssetName = ""; u.AssetUrl = ""; u.State = "checking"; u.Error = "";
+        });
         try
         {
-            using var client = NetUtil.CreateFor(_getProxyUrl(), Timeout.InfiniteTimeSpan);
+            using var client = NetUtil.CreateFor(null, Timeout.InfiniteTimeSpan);
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             cts.CancelAfter(20000);
             using var req = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{AppInfo.Repo}/releases/latest");
@@ -67,8 +73,7 @@ public sealed class UpdateService
             var pre = root.TryGetProperty("prerelease", out var p) && p.AsBool();
             var draft = root.TryGetProperty("draft", out var dr) && dr.AsBool();
             string? assetUrl = null;
-            var sumsUrl = "";
-            if (root.TryGetProperty("assets", out var assets) && assets.IsArray) assetUrl = PickWindowsAsset(assets, out sumsUrl);
+            if (root.TryGetProperty("assets", out var assets) && assets.IsArray) assetUrl = PickWindowsAsset(assets);
             var has = !pre && !draft && tag.Length > 0 && !string.IsNullOrEmpty(assetUrl) && IsNewer(tag, current);
             var state = has ? "available" : "upToDate";
             if (!has && IsNewer(tag, current) && string.IsNullOrEmpty(assetUrl)) state = "error";
@@ -76,8 +81,8 @@ public sealed class UpdateService
             _mutate(u =>
             {
                 u.CurrentVersion = current; u.LatestVersion = tag; u.HasUpdate = has; u.ReleaseUrl = html; u.Notes = notes;
-                u.AssetName = has ? Path.GetFileName(new Uri(assetUrl!).LocalPath) : ""; u.AssetUrl = assetUrl ?? "";
-                u.ChecksumsUrl = sumsUrl; u.State = state; u.CheckedAt = TimeUtil.NowMs(); u.CanRestart = false; u.Error = err; u.Detail = "";
+                u.AssetName = has ? FileNameFromUrl(assetUrl!) : ""; u.AssetUrl = has ? assetUrl! : "";
+                u.State = state; u.CheckedAt = TimeUtil.NowMs(); u.Error = err;
             });
             if (state == "error") throw new InvalidOperationException(err);
         }
@@ -87,104 +92,5 @@ public sealed class UpdateService
             _mutate(u => { u.State = "error"; u.Error = msg; u.CheckedAt = TimeUtil.NowMs(); });
             throw new InvalidOperationException(msg, ex);
         }
-    }
-
-    public async Task ApplyAsync(CancellationToken ct = default)
-    {
-        var st = _read();
-        try
-        {
-            if (!st.HasUpdate || string.IsNullOrEmpty(st.AssetUrl)) throw new InvalidOperationException("当前没有可安装的更新，请先检查更新");
-            _mutate(u => { u.State = "downloading"; u.Error = ""; u.Detail = "正在下载 " + u.AssetName; });
-            var updates = Path.Combine(_getDataDir(), "updates");
-            Directory.CreateDirectory(updates);
-            var archive = Path.Combine(updates, st.AssetName);
-            using var client = NetUtil.CreateFor(_getProxyUrl(), Timeout.InfiniteTimeSpan);
-            using (var resp = await client.GetAsync(st.AssetUrl, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false))
-            {
-                if (resp.StatusCode != System.Net.HttpStatusCode.OK) throw new HttpRequestException($"HTTP {(int)resp.StatusCode}");
-                using var input = await resp.Content.ReadAsStreamAsync().ConfigureAwait(false);
-                using var output = new FileStream(archive, FileMode.Create, FileAccess.Write, FileShare.None, 64 * 1024, true);
-                await input.CopyToAsync(output, 64 * 1024, ct).ConfigureAwait(false);
-            }
-            string sumsText;
-            using (var sumsResp = await client.GetAsync(st.ChecksumsUrl, ct).ConfigureAwait(false))
-            {
-                if (sumsResp.StatusCode != System.Net.HttpStatusCode.OK) throw new HttpRequestException($"HTTP {(int)sumsResp.StatusCode}");
-                sumsText = await Compat.WaitWithCancellationAsync(sumsResp.Content.ReadAsStringAsync(), ct).ConfigureAwait(false);
-            }
-            var want = FindChecksum(sumsText, st.AssetName) ?? throw new InvalidOperationException("SHA256SUMS.txt 中没有当前安装包的校验值，已中止更新");
-            var got = await Compat.Sha256FileHexAsync(archive, ct).ConfigureAwait(false);
-            if (!string.Equals(want, got, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException($"更新包 SHA-256 校验失败（期望 {want.Substring(0, Math.Min(12, want.Length))}…，实际 {got.Substring(0, Math.Min(12, got.Length))}…）");
-            _mutate(u => { u.State = "installing"; u.Detail = "校验通过，正在替换程序"; });
-            var exe = _getExe();
-            var exeDir = Path.GetDirectoryName(exe) ?? throw new InvalidOperationException("无法确定程序目录");
-            var staged = Path.Combine(exeDir, $".GitHubGreen.update-{TimeUtil.NowMs()}");
-            string? entry = null;
-            using (var zip = ZipFile.OpenRead(archive))
-            {
-                var targetBase = Path.GetFileName(exe);
-                entry = zip.Entries.FirstOrDefault(e => string.Equals(Path.GetFileName(e.FullName), targetBase, StringComparison.OrdinalIgnoreCase))?.FullName
-                    ?? zip.Entries.FirstOrDefault(e => e.FullName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))?.FullName;
-                if (entry is null) throw new InvalidOperationException("更新包中未找到可执行文件");
-                var zipEntry = zip.GetEntry(entry)!;
-                zipEntry.ExtractToFile(staged, true);
-            }
-            try
-            {
-                var old = exe + ".old-" + TimeUtil.NowMs();
-                File.Move(exe, old);
-                try { File.Move(staged, exe); }
-                catch
-                {
-                    try { File.Move(old, exe); } catch { }
-                    throw;
-                }
-            }
-            catch (Exception ex)
-            {
-                try { if (File.Exists(staged)) File.Delete(staged); } catch { }
-                throw new InvalidOperationException("替换程序失败: " + ex.Message, ex);
-            }
-            try { File.Delete(archive); } catch { }
-            _mutate(u =>
-            {
-                u.State = "installed"; u.CurrentVersion = AppInfo.Version; u.CanRestart = true;
-                u.Detail = $"已安装 v{u.LatestVersion}，重启后生效"; u.Error = "";
-            });
-        }
-        catch (Exception ex)
-        {
-            var msg = ex.Message;
-            _mutate(u => { u.State = "error"; u.Error = msg; u.CanRestart = false; });
-            throw new InvalidOperationException(msg, ex);
-        }
-    }
-
-    public bool RelaunchAfterDelay()
-    {
-        var exe = _getExe();
-        var script = $"timeout /t 2 /nobreak >NUL & start \"\" \"{exe.Replace("\"", "\"\"")}\"";
-        var psi = new ProcessStartInfo("cmd.exe", $"/C {script}") { UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden };
-        return Process.Start(psi) != null;
-    }
-
-    public static void CleanupOldExecutables(string exePath)
-    {
-        try
-        {
-            var dir = Path.GetDirectoryName(exePath);
-            if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return;
-            foreach (var f in Directory.EnumerateFiles(dir, Path.GetFileName(exePath) + ".old-*"))
-            {
-                try { File.Delete(f); } catch { }
-            }
-            foreach (var f in Directory.EnumerateFiles(dir, ".GitHubGreen.update-*"))
-            {
-                try { File.Delete(f); } catch { }
-            }
-        }
-        catch { }
     }
 }

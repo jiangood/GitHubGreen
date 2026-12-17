@@ -93,7 +93,7 @@ public partial class App : Application
             onOpen: () => Dispatcher.BeginInvoke(new Action(() => _main?.ShowFromTray())),
             onToggle: () => Dispatcher.BeginInvoke(new Action(() => { _ = _main?.ToggleAccelerationFromTrayAsync(); })),
             onQuit: () => Dispatcher.BeginInvoke(new Action(() => { _ = RequestQuitAsync(); })),
-            isRunning: () => _core?.Proxy.Running == true);
+            isRunning: () => _core?.State.Hosts.Applied == true);
 
         _core.Notified += (title, message, type) => Dispatcher.BeginInvoke(new Action(() =>
         {
@@ -104,7 +104,6 @@ public partial class App : Application
         _main = new MainWindow(_core, RequestQuitAsync);
         MainWindow = _main;
         _main.Show();
-        _main.StartAutoAccelerateIfNeeded();
     }
 
     private static bool TryRunHostsHelper(string[] args, out int exitCode)
@@ -129,7 +128,6 @@ public partial class App : Application
                 await Task.Run(() =>
                 {
                     try { core.CleanupOnShutdown(); } catch { }
-                    try { core.Dispose(); } catch { }
                 });
                 _cleanedUp = true;
             }
@@ -146,7 +144,6 @@ public partial class App : Application
         if (!_cleanedUp && _core != null)
         {
             try { _core.CleanupOnShutdown(); } catch { }
-            try { _core.Dispose(); } catch { }
             _cleanedUp = true;
         }
         try { _tray?.Dispose(); } catch { }
