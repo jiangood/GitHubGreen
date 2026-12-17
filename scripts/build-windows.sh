@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the C# WPF Windows x64 portable package (.NET Framework 4.8 built into Windows 10/11).
+# Build the C# WPF Windows x64 portable package (.NET Framework 4.8 built into Windows 10+).
 # Requirements: .NET 8 SDK (DOTNET=... or dotnet on PATH), zip or python3 for archiving.
 # Decoupled from machine paths: override VERSION and DOTNET via environment variables.
 set -euo pipefail
@@ -44,7 +44,7 @@ GitHubGreen Windows 绿色版
 ==========================
 
 GitHubGreen 是 Windows 原生（C# / .NET Framework 4.8 WPF）的 GitHub 访问加速工具：
-绿色便携、单文件约 300 KB、不写注册表、不装服务（Windows 10/11 自带 .NET Framework 4.8），所有配置、备份和下载文件都保存在
+绿色便携、单文件约 300 KB、不写注册表、不装服务（仅支持 Windows 10 及以上，系统自带 .NET Framework 4.8），所有配置、备份和下载文件都保存在
 程序旁的 GitHubGreen-data 目录中（不可写时回退到当前用户的本地应用数据目录）。
 
 快速开始

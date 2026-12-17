@@ -6,7 +6,7 @@
 
 2.0.1 的 Windows 客户端使用 `.NET 8` 自包含单文件（约 64 MB exe / 59 MB zip，体积来自打包完整的 .NET 运行时与 WPF 原生库）。2.0.2 改为：
 
-- Windows 客户端目标框架改为 **`.NET Framework 4.8`**（Windows 10 1903+ / Windows 11 内置），`GitHubGreen.App` 将 `GitHubGreen.Core` 源码链接编译为单个 `GitHubGreen.exe`，运行时不需要额外安装 .NET 运行时，也不携带任何第三方 DLL。
+- Windows 客户端仅支持 **Windows 10 及以上**，目标框架改为 **`.NET Framework 4.8`**（Windows 10 已内置），`GitHubGreen.App` 将 `GitHubGreen.Core` 源码链接编译为单个 `GitHubGreen.exe`，运行时不需要额外安装 .NET 运行时，也不携带任何第三方 DLL。
 - 移除 `System.Text.Json` 依赖，改用内置的轻量 JSON 解析/序列化实现（保持 camelCase 状态文件格式与原有 API 字段解析）。
 - 新增 `net48` 兼容层（`HttpClientHandler`、TLS 认证、TCP 连接/监听取消、文件替换、进程参数、时间戳等条件分支）。
 - 体积对比：`GitHubGreen-2.0.1-windows-amd64.zip` 60,928,185 字节（约 59 MB） → `GitHubGreen-2.0.2-windows-amd64.zip` 189,529 字节（约 185 KiB）。

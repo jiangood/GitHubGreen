@@ -12,16 +12,16 @@ GitHubGreen 把「线路优选、本地智能代理、Git 自动加速、Hosts �
 
 | 平台 | 实现 | 产物 |
 | --- | --- | --- |
-| Windows 10/11 x64 | C# / .NET Framework 4.8 WPF 原生客户端（`GitHubGreen.Core` 核心库 + `GitHubGreen.App` 界面/托盘） | `GitHubGreen-<版本>-windows-amd64.zip`（单文件绿色版，约 185 KB） |
+| Windows 10+ x64 | C# / .NET Framework 4.8 WPF 原生客户端（`GitHubGreen.Core` 核心库 + `GitHubGreen.App` 界面/托盘） | `GitHubGreen-<版本>-windows-amd64.zip`（单文件绿色版，约 185 KB） |
 | Android 10+ | Kotlin 原生应用 + WebView 单页界面 + `VpnService` | `GitHubGreen-<版本>-android.apk`（Release 签名） |
 
 > 当前版本只发布 Windows 桌面端与 Android 端；不再提供 Linux 桌面版及 Linux 构建产物。
 
 ## 技术栈
 
-- **Windows 客户端**：**C# + WPF，目标框架 .NET Framework 4.8**（Windows 10/11 内置运行时），核心逻辑位于 `GitHubGreen.Core`（同时支持 `net48`/`net8.0` 编译与测试），App 将 Core 源码链接编译为单个 `GitHubGreen.exe`（约 300 KB，zip 约 185 KB），不使用任何第三方运行时 DLL，也无需额外安装 .NET 运行时。JSON 持久化与 GitHub API 解析使用内置的轻量 JSON 读写器；系统托盘使用 `NotifyIcon`；单实例通过命名 Mutex + EventWaitHandle 激活已有窗口；界面为单页 WPF + 深绿色主题与内联 Toast，不使用任何浏览器/WebView 运行时。
+- **Windows 客户端**：**C# + WPF，目标框架 .NET Framework 4.8**（仅支持 Windows 10 及以上；Windows 10 已内置该运行时），核心逻辑位于 `GitHubGreen.Core`（同时支持 `net48`/`net8.0` 编译与测试），App 将 Core 源码链接编译为单个 `GitHubGreen.exe`（约 300 KB，zip 约 185 KB），不使用任何第三方运行时 DLL，也无需额外安装 .NET 运行时。JSON 持久化与 GitHub API 解析使用内置的轻量 JSON 读写器；系统托盘使用 `NotifyIcon`；单实例通过命名 Mutex + EventWaitHandle 激活已有窗口；界面为单页 WPF + 深绿色主题与内联 Toast，不使用任何浏览器/WebView 运行时。
 - **Android 客户端**：**Kotlin + Android SDK + WebView**。加速采用 **DNS-only `VpnService`**（只把虚拟 DNS 地址 `10.111.222.2/32` 路由进 TUN，不转发其他流量），由**前台服务 + 常驻通知**保活；线路测速、镜像检测、下载器均在 Kotlin 中实现，界面是与桌面端同一设计语言的单页 WebView。
-- **为什么这样选型？** Windows 端需要本地 HTTP CONNECT 代理、Hosts 提权、Git 配置备份还原、GitHub Release 自更新与托盘常驻，C# + .NET Framework 4.8/WPF 可直接使用系统 API 与异步网络栈，且 Windows 10/11 自带 4.8 运行时，产物只有约 185 KB；Android 端需要原生 `VpnService`、前台通知、DNS 报文处理与 MediaStore 下载，因此使用原生 Kotlin。两端共享的是设计与功能边界，而不是强行共用一套壳。
+- **为什么这样选型？** Windows 端需要本地 HTTP CONNECT 代理、Hosts 提权、Git 配置备份还原、GitHub Release 自更新与托盘常驻，C# + .NET Framework 4.8/WPF 可直接使用系统 API 与异步网络栈，且 Windows 10 及以上自带 4.8 运行时，产物只有约 185 KB；Android 端需要原生 `VpnService`、前台通知、DNS 报文处理与 MediaStore 下载，因此使用原生 Kotlin。两端共享的是设计与功能边界，而不是强行共用一套壳。
 
 ## 功能特性
 
@@ -39,7 +39,7 @@ GitHubGreen 把「线路优选、本地智能代理、Git 自动加速、Hosts �
 | Android DNS 加速 | 免 Root。基于 `VpnService` 的 DNS-only 方案：GitHub 域名由本地返回优选 IP，其他域名转发到当前网络 DNS（并带公共 DNS 回退），**普通流量不经过 VPN**。A/AAAA/HTTPS 查询分别处理，IPv4 优先。 |
 | Android 持久性 | VPN 服务运行在前台并显示常驻通知；按 Home 或返回键后服务与 DNS 加速继续运行，通知可随时回到控制台或停止。`START_STICKY` 提高被系统回收后的恢复概率。 |
 | Android 其他功能 | 单页界面内完成线路测速、镜像转换、系统下载（保存到「下载/GitHubGreen」）、下载任务管理（取消/重试/打开/移除）、自定义镜像；检测「私人 DNS」并给出跳转关闭入口；检查最新 Release 并打开签名 APK 下载。 |
-| 绿色便携（Windows） | 单文件 `GitHubGreen.exe`（约 300 KB），依赖 Windows 10/11 内置的 .NET Framework 4.8，无需额外安装运行时；默认数据目录为程序旁 `GitHubGreen-data/`，不可写时回退到 `%LOCALAPPDATA%\GitHubGreen`。Android 使用系统标准安装与 MediaStore 下载目录。 |
+| 绿色便携（Windows） | 单文件 `GitHubGreen.exe`（约 300 KB），仅支持 Windows 10 及以上，依赖系统内置的 .NET Framework 4.8，无需额外安装运行时；默认数据目录为程序旁 `GitHubGreen-data/`，不可写时回退到 `%LOCALAPPDATA%\GitHubGreen`。Android 使用系统标准安装与 MediaStore 下载目录。 |
 | 本地安全 | 代理只监听 `127.0.0.1`；镜像转换拒绝携带账号/Token 的链接；Hosts 提权仅接受带严格校验的标记区块；下载文件名做 Windows 保留名/非法字符清理；更新前强制校验 SHA-256。 |
 
 ## 自动升级（GitHub Release 产物）
@@ -54,7 +54,7 @@ GitHubGreen 把「线路优选、本地智能代理、Git 自动加速、Hosts �
 
 | 文件 | 说明 |
 | --- | --- |
-| `dist/GitHubGreen-2.0.2-windows-amd64.zip` | Windows 10/11 x64 绿色版（约 185 KB；C# WPF 单文件 `GitHubGreen.exe`，含托盘） |
+| `dist/GitHubGreen-2.0.2-windows-amd64.zip` | Windows 10+ x64 绿色版（约 185 KB；C# WPF 单文件 `GitHubGreen.exe`，含托盘） |
 | `dist/GitHubGreen-2.0.2-android.apk` | Android 10+ APK（自签名 release 构建，约 2.2 MB） |
 | `dist/SHA256SUMS.txt` | 上述产物的 SHA-256 校验值 |
 
@@ -235,5 +235,5 @@ Android DNS-only VPN:
 - Hosts 加速受系统 DNS 缓存、浏览器安全 DNS（DoH）、VPN/代理软件影响；Android 必须关闭私人 DNS。
 - 公共镜像可用性受第三方状态影响；下载失败会自动回退直连，重试按钮可重新发起。
 - Windows 更新包未签 Authenticode；更新只校验 Release 附件 `SHA256SUMS.txt` 中的 SHA-256，无法防御 GitHub 账号或 Release 本身被攻破的情况。
-- Windows 客户端目标为 .NET Framework 4.8（Windows 10 1903+ / Windows 11 内置）；更旧的 Windows 需自行安装 .NET Framework 4.8。单文件 `GitHubGreen.exe` 约 300 KB，zip 约 185 KB，运行时没有第三方 DLL。
+- Windows 客户端目标为 .NET Framework 4.8（仅支持 Windows 10 及以上，Windows 10 已内置 .NET Framework 4.8，无需兼容更旧系统）。单文件 `GitHubGreen.exe` 约 300 KB，zip 约 185 KB，运行时没有第三方 DLL。
 - 当前自动化验证覆盖 Core 的 `net8.0` 与 `net48` 单元测试（`net48` 在 GitHub Windows Runner 上执行）、跨平台 WPF 编译与打包检查、Android 构建与模拟器验证；真实 Windows 桌面 UI、托盘鼠标交互与 UAC 弹窗需在 Windows 上人工/CI 运行（见 `docs/verification.md`）。
