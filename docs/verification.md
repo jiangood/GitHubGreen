@@ -1,10 +1,10 @@
-# 验证记录（2.1.0）
+# 验证记录（2.1.1）
 
 环境：Debian 12 容器（x86_64），.NET SDK `8.0.404`（`/root/tools/dotnet/dotnet`），JDK 21（`/opt/java`），Android SDK platform 36 / build-tools 35.0.0（`/root/android-sdk`），Node.js 22，git 2.39.5。当前容器没有 Windows 桌面会话，因此 WPF 运行时界面、托盘鼠标交互和 UAC 弹窗不在本机执行；由 GitHub Actions 的 `windows-latest` 任务负责真实 Windows 环境下的 `net8.0` + `net48` 单元测试与 WPF 编译。
 
-## 1. 2.1.0 界面调整（4 个标签页）
+## 1. 2.1.1 界面调整（4 个标签页 + 紧凑默认窗口）
 
-Windows WPF 客户端从长单页改为 4 个标签页：
+Windows WPF 客户端从长单页改为 4 个标签页；2.1.1 进一步将默认窗口收窄为 **980×680**（最小 880×580），顶部栏/Tab 内容边距收紧，Hero 右侧指标区改为 380px，标签页内容超出时在标签页内部滚动，不再默认占据大块屏幕：
 
 1. **加速**：Hero 一键操作与「本地智能代理 / Git 自动加速 / Hosts 加速」三通道卡片；
 2. **优选线路**：完整线路表（IP、来源、延迟、状态）；
@@ -15,7 +15,7 @@ Windows WPF 客户端从长单页改为 4 个标签页：
 
 2.0.2 的体积优化保持不变：Windows 客户端目标 `.NET Framework 4.8`（仅支持 Windows 10 及以上，系统已内置运行时），单文件 `GitHubGreen.exe` 约 302 KiB、zip 约 187 KiB，无第三方运行时 DLL；JSON 使用内置轻量读写器。
 
-## 2. 本地测试与构建（2.1.0）
+## 2. 本地测试与构建（2.1.1）
 
 命令：`./scripts/test.sh`（Linux 执行 net8.0 测试 + net48 WPF 编译 + Android JS 检查）
 
@@ -33,24 +33,29 @@ Build succeeded. 0 Warning(s) 0 Error(s)
 - `./scripts/build.sh` 生成：
 
 ```text
-dist/GitHubGreen-2.1.0-windows-amd64/GitHubGreen.exe         309,248 bytes (~302 KiB)
-dist/GitHubGreen-2.1.0-windows-amd64/GitHubGreen.exe.config  169 bytes
-dist/GitHubGreen-2.1.0-windows-amd64.zip                     190,545 bytes (~187 KiB)
-dist/GitHubGreen-2.1.0-android.apk                           2,273,294 bytes (2.2 MiB)
+dist/GitHubGreen-2.1.1-windows-amd64/GitHubGreen.exe         309,248 bytes (~302 KiB)
+dist/GitHubGreen-2.1.1-windows-amd64/GitHubGreen.exe.config  169 bytes
+dist/GitHubGreen-2.1.1-windows-amd64.zip                     190,543 bytes (~186 KiB)
+dist/GitHubGreen-2.1.1-android.apk                           2,273,294 bytes (2.2 MiB)
 ```
 
 ```text
-e10b766f744135a0b2cbb8946da98f8d0f0c8c12ac426f3753db0cbef87ac545  GitHubGreen-2.1.0-windows-amd64.zip
-029f96af111c1da605986e85eff507594eba36f6f29bec296424f148a824ffb1  GitHubGreen-2.1.0-android.apk
+db4d19a02d45398b9a9feec3726d3d8c97cf9dda01153bd634c44843de7469dd  GitHubGreen-2.1.1-windows-amd64.zip
+af6630eef78f72f9dc608b6bfb4d92ee6e841bb1fa337b2ae5ce6e5166e86dfe  GitHubGreen-2.1.1-android.apk
 ```
 
-- Android `aapt2`：`versionCode='20010' versionName='2.1.0'`；`apksigner verify` 通过；仓库内置签名证书 `CN=GitHubGreen`。
+- Android `aapt2`：`versionCode='20011' versionName='2.1.1'`；`apksigner verify` 通过；仓库内置签名证书 `CN=GitHubGreen`。
 
 ## 3. GitHub Actions 与 Release 记录
 
+### 2.1.1（紧凑窗口）
+
+- 待推送并打标签 `v2.1.1` 后补充 CI/Release run 编号与 Release 附件校验值。
+
 ### 2.1.0（4 标签页界面）
 
-- 待推送并打标签 `v2.1.0` 后补充 CI/Release run 编号、Windows Runner 的 net48 测试结果与 Release 附件校验值。
+- 提交 `b14d285`，CI run [`49970498483`](https://github.com/jiangood/GitHubGreen/actions/runs/49970498483) 成功（Windows Runner net8.0 + net48 测试与 Linux 打包均通过）；Release run [`49970954270`](https://github.com/jiangood/GitHubGreen/actions/runs/49970954270) 成功；页面：<https://github.com/jiangood/GitHubGreen/releases/tag/v2.1.0>。
+- Release 附件包含 Windows zip、Android APK、`SHA256SUMS.txt`，无 Linux 产物。
 
 ## 4. 历史 Release 记录
 
