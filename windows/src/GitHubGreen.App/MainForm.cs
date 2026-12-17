@@ -989,32 +989,37 @@ public sealed class MainForm : Form
         Walk(this);
         Line($"Controls total={totalControls} visibleZeroBounds={visibleZeroBounds} buttons={buttons} buttonsZero={buttonsZero} buttonsOffscreen={badButtons}");
 
+        bool SaveShot(string? path)
+        {
+            if (string.IsNullOrEmpty(path)) return false;
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+                using var bmp = new Bitmap(Math.Max(1, Width), Math.Max(1, Height));
+                DrawToBitmap(bmp, new Rectangle(0, 0, Width, Height));
+                bmp.Save(path, System.Drawing.Imaging.ImageFormat.Png);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Line("Screenshot error: " + ex.Message);
+                return false;
+            }
+        }
+
         // Exercise sidebar navigation through real button click handlers.
         _navSettings.PerformClick();
         Application.DoEvents();
         bool navToSettings = _scrollSettings.Visible && !_scrollMain.Visible;
         Line($"NavSettings click -> ScrollSettings.Visible={_scrollSettings.Visible} ScrollMain.Visible={_scrollMain.Visible} ok={navToSettings}");
+        Line($"Settings content bounds: {( _scrollSettings.Controls.Count > 0 ? _scrollSettings.Controls[0].Bounds.ToString() : "none")}");
+        Line($"Settings screenshot saved={(string.IsNullOrEmpty(shotPath) ? false : SaveShot(shotPath.Replace(".png", "-settings.png")))}");
         _navMain.PerformClick();
         Application.DoEvents();
         bool navToMain = _scrollMain.Visible && !_scrollSettings.Visible;
         Line($"NavMain click -> ScrollMain.Visible={_scrollMain.Visible} ScrollSettings.Visible={_scrollSettings.Visible} ok={navToMain}");
 
-        bool screenshotOk = false;
-        if (!string.IsNullOrEmpty(shotPath))
-        {
-            try
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(shotPath))!);
-                using var bmp = new Bitmap(Math.Max(1, Width), Math.Max(1, Height));
-                DrawToBitmap(bmp, new Rectangle(0, 0, Width, Height));
-                bmp.Save(shotPath, System.Drawing.Imaging.ImageFormat.Png);
-                screenshotOk = true;
-            }
-            catch (Exception ex)
-            {
-                Line("Screenshot error: " + ex.Message);
-            }
-        }
+        bool screenshotOk = SaveShot(shotPath);
         Line($"Screenshot saved={screenshotOk}");
         bool pass = Visible && _btnToggle.Enabled && _btnToggle.Width > 0 && _btnToggle.Height > 0
             && buttons > 0 && buttonsZero == 0 && badButtons == 0 && visibleZeroBounds == 0 && navToSettings && navToMain
