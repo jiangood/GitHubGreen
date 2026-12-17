@@ -1,0 +1,130 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '发布版本号（例如 1.0.0）'
+        required: true
+        default: '1.0.0'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build & publish GitHub Release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve version
+        id: version
+        shell: bash
+        run: |
+          if [[ "${GITHUB_EVENT_NAME}" == "push" ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            VERSION="${{ inputs.version }}"
+          fi
+          VERSION="${VERSION#v}"
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$ ]]; then
+            echo "非法版本号: $VERSION（示例: 1.0.0 或 1.1.0-beta.1）" >&2
+            exit 1
+          fi
+          printf '%s\n' "$VERSION" > VERSION
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: true
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;35.0.0" "platform-tools" >/dev/null
+          yes | sdkmanager --licenses >/dev/null || true
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zip unzip dbus binutils-mingw-w64-x86-64 >/dev/null
+
+      - name: Cache Gradle wrapper & dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('android/**/*.gradle*', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
+
+      - name: Configure Android signing key
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEYSTORE_ALIAS: ${{ secrets.ANDROID_KEYSTORE_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [[ -n "$ANDROID_KEYSTORE_BASE64" ]]; then
+            echo "使用 GitHub Secrets 中的 Android 签名密钥"
+            mkdir -p android/keystore
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/keystore/githubgreen.jks
+            cat > android/keystore/keystore.properties <<PROPS
+          storeFile=keystore/githubgreen.jks
+          storePassword=${ANDROID_KEYSTORE_PASSWORD}
+          keyAlias=${ANDROID_KEYSTORE_ALIAS}
+          keyPassword=${ANDROID_KEY_PASSWORD}
+          PROPS
+          else
+            echo "未配置 ANDROID_KEYSTORE_BASE64，使用仓库内置演示签名密钥"
+            test -f android/keystore/githubgreen.jks
+            test -f android/keystore/keystore.properties
+          fi
+
+      - name: Build & package all artifacts
+        env:
+          ANDROID_ONLINE: '1'
+        run: ./scripts/build.sh
+
+      - name: Verify checksums & list artifacts
+        shell: bash
+        run: |
+          cd dist
+          sha256sum -c SHA256SUMS.txt
+          ls -lh GitHubGreen-*
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: GitHubGreen v${{ steps.version.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          generate_release_notes: true
+          draft: false
+          prerelease: ${{ contains(steps.version.outputs.version, '-') }}
+          fail_on_unmatched_files: true
+          files: |
+            dist/GitHubGreen-${{ steps.version.outputs.version }}-linux-amd64.tar.gz
+            dist/GitHubGreen-${{ steps.version.outputs.version }}-windows-amd64.zip
+            dist/GitHubGreen-${{ steps.version.outputs.version }}-android.apk
+            dist/SHA256SUMS.txt
