@@ -63,11 +63,22 @@ Android APK: dist/GitHubGreen-2.0.0-android.apk (2.2M)
 - `apksigner verify --print-certs` 通过，签名证书 `CN=GitHubGreen, OU=Portable, O=GitHubGreen, L=Local, ST=Local, C=CN`（SHA-256 `50bce4b3…b657a`）。
 - Android 核心 DNS-only `VpnService` 代码未在 2.0.0 改动；此前在 Android 16 (API 36) x86_64 模拟器上实测：仅 `10.111.222.2/32` 进入 TUN、GitHub 域名解析返回优选 IP（如 `20.27.177.113`）、其他域名正常转发、按 Home 3 秒后前台服务与 DNS 加速仍存活、关闭加速后 VPN 网络与路由完全移除。本次 2.0.0 只修正 `Engine.VERSION` 从已安装 APK 读取 `versionName`（修复更新比较），并在本次构建后验证了 APK 版本元数据与签名；未重新执行模拟器 UI 点击回归。
 
-## 4. GitHub Actions 与 Release
+## 4. GitHub Actions 与 Release 实际运行（2026-12-17）
 
-- 新增/重写的工作流：`.github/workflows/ci.yml`（`windows-latest` 测试 + `ubuntu-latest` 打包）与 `.github/workflows/release.yml`（`v*` 标签/手动触发构建并发布 GitHub Release）。
-- 本地以干净环境变量验证了发布脚本不依赖固定路径：`DOTNET`、`JAVA_HOME`、`ANDROID_HOME` 均由环境提供；`VERSION` 文件同时驱动 Windows MSBuild 版本与 Android `versionName`/`versionCode`。
-- 实际 GitHub 托管 Runner 运行结果与 Release 附件校验值将在推送 `main` 与 `v2.0.0` 标签后补充。
+- 提交 `1fc8f60`（`release: v2.0.0 C# WPF Windows client, remove Linux desktop build`）推送到 `main`，并打标签 `v2.0.0`。
+- **CI（main）**：run [`49957247381`](https://github.com/jiangood/GitHubGreen/actions/runs/49957247381) 成功。
+  - `windows-latest`：`Windows C# tests & build` 通过（`./scripts/test.sh` 在真实 Windows Runner 上运行 Core 单元测试、编译 WPF 客户端）。
+  - `ubuntu-latest`：`Windows package + Android release build` 通过（约 1 分 11 秒），构建 Windows zip + Android APK + `SHA256SUMS.txt`、`sha256sum -c` 校验并上传产物。
+- **Release（v2.0.0）**：run [`49957265941`](https://github.com/jiangood/GitHubGreen/actions/runs/49957265941) 成功（约 1 分 37 秒），依次完成版本号解析、.NET 8 / JDK 17 / Android SDK 36 准备、Android 签名密钥配置（使用仓库内置演示密钥）、C# 测试、Windows/Android 构建、校验和验证与 GitHub Release 发布。
+- 页面：<https://github.com/jiangood/GitHubGreen/releases/tag/v2.0.0>，附件与 `SHA256SUMS.txt`（从 Release 下载得到）：
+
+```text
+a8eea631033e511389539118335c00dcb7e891a39c03f82007c5afebb1321e5c  GitHubGreen-2.0.0-windows-amd64.zip  (60,928,576 bytes)
+9148dd19b9debc8fce949ef35212209ce894662153943997dd537f93c9a8d22c  GitHubGreen-2.0.0-android.apk         (2,273,294 bytes)
+```
+
+- Release 只包含上述 2 个平台产物 + `SHA256SUMS.txt`，没有 Linux 产物；`/releases/latest` 的版本号与资产命名（`GitHubGreen-<版本>-windows-amd64.zip` / `GitHubGreen-<版本>-android.apk`）与 Windows/Android 客户端自动更新查找规则一致。
+- 本地以干净环境变量验证发布脚本不依赖固定路径：`DOTNET`、`JAVA_HOME`、`ANDROID_HOME` 均由环境提供；`VERSION` 文件同时驱动 Windows MSBuild 版本与 Android `versionName`/`versionCode`。
 
 ## 5. 未在本容器执行的项目
 
