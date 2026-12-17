@@ -394,7 +394,7 @@ internal sealed class PillButton : Button
 
         float iconSize = 16f * scale;
         float gap = IconKind != IconKind.None && !string.IsNullOrEmpty(Text) ? 7f * scale : 0f;
-        var textSize = string.IsNullOrEmpty(Text) ? Size.Empty : TextRenderer.MeasureText(Text, Font, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
+        var textSize = string.IsNullOrEmpty(Text) ? Size.Empty : TextRenderer.MeasureText(Text, Font, new Size(4096, 1024), TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
         float totalWidth = (IconKind != IconKind.None ? iconSize : 0f) + gap + textSize.Width;
         float startX = Math.Max(6f * scale, (Width - totalWidth) / 2f);
         g.SmoothingMode = SmoothingMode.AntiAlias;
@@ -527,7 +527,7 @@ internal sealed class PillBadge : Control
     private void UpdateSize()
     {
         var scale = Theme.Scale(this);
-        var textSize = TextRenderer.MeasureText(Text ?? "", Font, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
+        var textSize = TextRenderer.MeasureText(Text ?? "", Font, new Size(4096, 1024), TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
         int padX = (int)Math.Round(9 * scale);
         int dotPart = _dot ? (int)Math.Round(6 * scale) + (int)Math.Round(6 * scale) : 0;
         int w = padX * 2 + dotPart + textSize.Width + 2;
@@ -664,7 +664,6 @@ internal sealed class RoundedTextField : Panel
     {
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
         BackColor = Theme.Bg;
-        Height = 34;
         Padding = new Padding(0);
         Box = new TextBox
         {
@@ -678,11 +677,13 @@ internal sealed class RoundedTextField : Panel
         Box.GotFocus += (_, _) => Invalidate();
         Box.LostFocus += (_, _) => Invalidate();
         Controls.Add(Box);
+        Height = 34;
     }
 
     protected override void OnLayout(LayoutEventArgs e)
     {
         base.OnLayout(e);
+        if (Box == null) return;
         float factor = Theme.Scale(this);
         int padX = (int)Math.Round(11 * factor);
         int h = Box.PreferredHeight;
@@ -1125,7 +1126,7 @@ internal sealed class RouteListView : Control
         string badgeText = !d.Ok ? "不可用" : (d.TlsOnly ? "仅 TLS" : "可用");
         BadgeTone tone = !d.Ok ? BadgeTone.Danger : (d.TlsOnly ? BadgeTone.Warn : BadgeTone.Success);
         var badgeFont = AppFonts.SmallBold;
-        var badgeSize = TextRenderer.MeasureText(badgeText, badgeFont, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
+        var badgeSize = TextRenderer.MeasureText(badgeText, badgeFont, new Size(4096, 1024), TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
         int padX = Theme.S(this, 7);
         int badgeW = Math.Min(cols[4].w - Theme.S(this, 2), badgeSize.Width + padX * 2);
         int badgeH = Math.Min(rowRect.Height - Theme.S(this, 14), badgeSize.Height + Theme.S(this, 6));
@@ -1157,7 +1158,7 @@ internal sealed class RouteListView : Control
         }
         Color barColor = d.LatencyMs <= 150 ? Theme.Accent : d.LatencyMs <= 400 ? Theme.Warn : Theme.Danger;
         string label = $"{d.LatencyMs} ms";
-        var labelSize = TextRenderer.MeasureText(label, AppFonts.Mono, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
+        var labelSize = TextRenderer.MeasureText(label, AppFonts.Mono, new Size(4096, 1024), TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
         int labelW = Math.Min(w, labelSize.Width + 2);
         int barW = Math.Max(0, w - labelW - Theme.S(this, 6));
         if (barW >= 8)
@@ -1368,7 +1369,7 @@ internal sealed class StatusBar : Control
         int footerWidth = 0;
         if (!string.IsNullOrEmpty(_footer))
         {
-            var fs = TextRenderer.MeasureText(_footer, AppFonts.Small, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
+            var fs = TextRenderer.MeasureText(_footer, AppFonts.Small, new Size(4096, 1024), TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
             footerWidth = fs.Width;
             var footerRect = new Rectangle(Width - footerWidth - (int)(18 * scale), 0, footerWidth + 2, Height);
             TextRenderer.DrawText(g, _footer, AppFonts.Small, footerRect, Theme.Faint,
@@ -1550,7 +1551,7 @@ internal sealed class SidebarFooter : Control
         var line1 = new Rectangle(pad, (int)(10 * scale), Math.Max(1, Width - pad * 2), (int)(22 * scale));
         TextRenderer.DrawText(g, _version, AppFonts.BaseBold, line1, Theme.Text,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
-        var platformSize = TextRenderer.MeasureText(_platform, AppFonts.Small, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
+        var platformSize = TextRenderer.MeasureText(_platform, AppFonts.Small, new Size(4096, 1024), TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
         var platformRect = new Rectangle(Width - pad - platformSize.Width - 2, (int)(10 * scale), platformSize.Width + 2, (int)(22 * scale));
         TextRenderer.DrawText(g, _platform, AppFonts.Small, platformRect, Theme.Faint,
             TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
