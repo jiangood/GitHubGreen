@@ -1,6 +1,4 @@
 using System.Reflection;
-using System.Text.Json;
-using System.Text.Json.Serialization;
 
 namespace GitHubGreen.Core;
 
@@ -18,29 +16,18 @@ public static class AppInfo
                 ?? asm.GetCustomAttribute<AssemblyFileVersionAttribute>()?.Version
                 ?? "2.0.0";
             var plus = raw.IndexOf('+');
-            if (plus >= 0) raw = raw[..plus];
+            if (plus >= 0) raw = raw.Substring(0, plus);
             var dash = raw.IndexOf('-');
-            var core = dash >= 0 ? raw[..dash] : raw;
+            var core = dash >= 0 ? raw.Substring(0, dash) : raw;
             if (core.Split('.').Length < 3)
             {
                 var fv = asm.GetCustomAttribute<AssemblyFileVersionAttribute>()?.Version ?? "2.0.0.0";
                 var parts = fv.Split('.');
                 core = parts.Length >= 3 ? $"{parts[0]}.{parts[1]}.{parts[2]}" : fv;
             }
-            return dash >= 0 ? core + raw[dash..] : core;
+            return dash >= 0 ? core + raw.Substring(dash) : core;
         }
     }
-}
-
-public static class Json
-{
-    public static readonly JsonSerializerOptions Options = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-        WriteIndented = true,
-        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-    };
 }
 
 public sealed class Settings
@@ -220,4 +207,5 @@ public sealed class PersistedState
 public static class TimeUtil
 {
     public static long NowMs() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+    public static long TickMs() => Compat.TickMs();
 }

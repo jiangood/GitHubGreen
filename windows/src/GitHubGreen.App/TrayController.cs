@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.Windows.Forms;
+using GitHubGreen.Core;
 
 namespace GitHubGreen.App;
 
@@ -51,7 +52,7 @@ public sealed class TrayController : IDisposable
     {
         try
         {
-            var exe = Environment.ProcessPath;
+            var exe = Compat.ExecutablePath();
             if (!string.IsNullOrEmpty(exe))
             {
                 var icon = Icon.ExtractAssociatedIcon(exe);
@@ -67,8 +68,8 @@ public sealed class TrayController : IDisposable
         if (_disposed) return;
         try
         {
-            _icon.BalloonTipTitle = title.Length > 63 ? title[..63] : title;
-            _icon.BalloonTipText = message.Length > 255 ? message[..255] : message;
+            _icon.BalloonTipTitle = title.Length > 63 ? title.Substring(0, 63) : title;
+            _icon.BalloonTipText = message.Length > 255 ? message.Substring(0, 255) : message;
             _icon.BalloonTipIcon = warning ? ToolTipIcon.Warning : ToolTipIcon.Info;
             _icon.ShowBalloonTip(3500);
         }

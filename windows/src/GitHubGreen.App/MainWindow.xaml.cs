@@ -213,7 +213,7 @@ public partial class MainWindow : Window
                 };
                 if (d.Ok)
                 {
-                    vm.BarWidth = d.LatencyMs <= 0 ? 6 : Math.Clamp(d.LatencyMs / 1200.0 * 72.0, 8, 72);
+                    vm.BarWidth = d.LatencyMs <= 0 ? 6 : Ui.Clamp(d.LatencyMs / 1200.0 * 72.0, 8, 72);
                     if (d.TlsOnly)
                     {
                         vm.LatencyBrush = Ui.BrushOf("#FBBF24");
@@ -349,7 +349,7 @@ public partial class MainWindow : Window
         // Throughput (updated from live snapshots).
         var proxy = st.Proxy;
         var totalBytes = proxy.BytesUp + proxy.BytesDown;
-        var now = Environment.TickCount64;
+        var now = TimeUtil.TickMs();
         if (running && _lastBytesTick > 0 && now > _lastBytesTick)
         {
             var delta = Math.Max(0, totalBytes - _lastBytes);
@@ -870,7 +870,7 @@ public partial class MainWindow : Window
     private static string FirstLine(string text)
     {
         var line = text.Replace("\r\n", "\n").Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0) ?? "";
-        return line.Length > 80 ? line[..80] + "…" : line;
+        return line.Length > 80 ? line.Substring(0, 80) + "…" : line;
     }
 
     private static string FormatLocalTime(long unixMs)
@@ -893,6 +893,8 @@ public partial class MainWindow : Window
 public static class Ui
 {
     private static readonly Dictionary<string, Brush> Cache = new();
+
+    public static double Clamp(double value, double min, double max) => value < min ? min : (value > max ? max : value);
 
     public static Brush BrushOf(string hex)
     {
@@ -1032,7 +1034,7 @@ public sealed class DownloadVm : INotifyPropertyChanged
                 CancelVis = Visibility.Visible;
                 RetryVis = Visibility.Collapsed;
                 OpenVis = Visibility.Collapsed;
-                Percent = t.Total > 0 ? Math.Clamp(t.Done * 100.0 / t.Total, 0, 100) : 0;
+                Percent = t.Total > 0 ? Ui.Clamp(t.Done * 100.0 / t.Total, 0, 100) : 0;
                 Indeterminate = t.Total <= 0;
                 Meta = $"{FormatSize(t.Done)} / {(t.Total > 0 ? FormatSize(t.Total) : "未知大小")} · {FormatSize(t.Speed)}/s";
                 break;

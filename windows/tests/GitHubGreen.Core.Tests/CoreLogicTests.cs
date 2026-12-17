@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Xunit;
 
 namespace GitHubGreen.Core.Tests;
@@ -54,9 +53,10 @@ public sealed class CoreLogicTests
         Assert.Equal("https://github.com/octocat/Hello-World/archive/refs/heads/master.zip", result.Input);
         Assert.Equal(mirrors.Count + 1, result.Candidates.Count);
         Assert.Equal(mirrors[1].Id, result.Candidates[result.Recommended].MirrorId);
-        Assert.True(result.Candidates[^1].Direct);
-        Assert.True(result.Candidates[^1].Available);
-        Assert.Contains("https://github.com/", result.Candidates[^1].Url);
+        var direct = result.Candidates[result.Candidates.Count - 1];
+        Assert.True(direct.Direct);
+        Assert.True(direct.Available);
+        Assert.Contains("https://github.com/", direct.Url);
     }
 
     [Fact]
@@ -132,7 +132,7 @@ public sealed class CoreLogicTests
     [Fact]
     public void UpdateService_PicksWindowsAssetAndChecksumsUrl()
     {
-        using var doc = JsonDocument.Parse("""
+        var root = Json.Parse("""
         {
           "assets": [
             { "name": "GitHubGreen-2.0.0-android.apk", "browser_download_url": "https://example.com/app.apk" },
@@ -141,9 +141,28 @@ public sealed class CoreLogicTests
           ]
         }
         """);
-        var asset = UpdateService.PickWindowsAsset(doc.RootElement.GetProperty("assets"), out var sumsUrl);
+        Assert.True(root.TryGetProperty("assets", out var assets));
+        var asset = UpdateService.PickWindowsAsset(assets, out var sumsUrl);
         Assert.Equal("https://example.com/app.zip", asset);
         Assert.Equal("https://example.com/SHA256SUMS.txt", sumsUrl);
+    }
+
+    [Fact]
+    public void Json_RoundTripsUnicodeEscapesAndCamelCase()
+    {
+        var text = Json.Serialize(new { HelloWorld = "你好\n\"x\"\\", Number = 42, Nested = new[] { 1, 2 } });
+        Assert.Contains("\"helloWorld\"", text);
+        Assert.Contains("42", text);
+        var parsed = Json.Parse(text);
+        Assert.True(parsed.TryGetProperty("helloWorld", out var hw));
+        Assert.Equal("你好\n\"x\"\\", hw.AsString());
+        Assert.True(parsed.TryGetProperty("nested", out var nested));
+        Assert.True(nested.IsArray);
+        Assert.Equal(2, nested.Items.Count);
+        Assert.Equal(2, nested.Items[1].AsInt());
+        var back = Json.Deserialize<Dictionary<string, string>>("{\"a\":\"b\"}");
+        Assert.NotNull(back);
+        Assert.Equal("b", back!["a"]);
     }
 
     [Fact]

@@ -22,16 +22,49 @@ internal sealed class TempDir : IDisposable
     }
 }
 
+internal static class TestCompat
+{
+    public static Task WriteAsync(Stream stream, byte[] data, CancellationToken ct = default)
+        => stream.WriteAsync(data, 0, data.Length, ct);
+
+    public static async Task<TcpClient> AcceptAsync(TcpListener listener, CancellationToken ct)
+    {
+#if NETFRAMEWORK
+        var task = listener.AcceptTcpClientAsync();
+        var cancel = Task.Delay(Timeout.Infinite, ct);
+        if (await Task.WhenAny(task, cancel) != task)
+        {
+            _ = task.ContinueWith(t => { try { _ = t.Exception; } catch { } }, TaskScheduler.Default);
+            throw new OperationCanceledException("操作已取消", ct);
+        }
+        return await task;
+#else
+        return await listener.AcceptTcpClientAsync(ct);
+#endif
+    }
+
+    public static async Task WaitWithTimeoutAsync(Task task, int timeoutMs)
+    {
+        var done = await Task.WhenAny(task, Task.Delay(timeoutMs));
+        if (done != task) throw new TimeoutException("等待超时");
+        await task;
+    }
+}
+
 internal static class FreePort
 {
     public static int Pick()
     {
         for (int i = 0; i < 20; i++)
         {
-            using var l = new TcpListener(IPAddress.Loopback, 0);
-            l.Start();
-            var port = ((IPEndPoint)l.LocalEndpoint).Port;
-            if (port >= 1024) return port;
+            var l = new TcpListener(IPAddress.Loopback, 0);
+            try
+            {
+                l.Start();
+                var port = ((IPEndPoint)l.LocalEndpoint).Port;
+                if (port >= 1024) return port;
+            }
+            finally { try { l.Stop(); } catch { } }
         }
         return 17890;
     }
@@ -61,8 +94,8 @@ internal sealed class MiniHttpServer : IDisposable
         _routes[path] = async stream =>
         {
             var head = $"HTTP/1.1 200 OK\r\nContent-Length: {content.Length}\r\nContent-Type: application/octet-stream\r\nConnection: close\r\n\r\n";
-            await stream.WriteAsync(Encoding.ASCII.GetBytes(head));
-            await stream.WriteAsync(content);
+            await TestCompat.WriteAsync(stream, Encoding.ASCII.GetBytes(head));
+            await TestCompat.WriteAsync(stream, content);
             await stream.FlushAsync();
         };
     }
@@ -74,7 +107,7 @@ internal sealed class MiniHttpServer : IDisposable
         _routes[path] = async stream =>
         {
             var head = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
-            await stream.WriteAsync(Encoding.ASCII.GetBytes(head));
+            await TestCompat.WriteAsync(stream, Encoding.ASCII.GetBytes(head));
             await stream.FlushAsync();
         };
     }
@@ -84,16 +117,16 @@ internal sealed class MiniHttpServer : IDisposable
         _routes[path] = async stream =>
         {
             var head = $"HTTP/1.1 200 OK\r\nContent-Length: {totalBytes}\r\nConnection: close\r\n\r\n";
-            await stream.WriteAsync(Encoding.ASCII.GetBytes(head));
+            await TestCompat.WriteAsync(stream, Encoding.ASCII.GetBytes(head));
             var chunk = new byte[Math.Min(chunkBytes, totalBytes)];
-            Array.Fill(chunk, (byte)'x');
+            for (int i = 0; i < chunk.Length; i++) chunk[i] = (byte)'x';
             int sent = 0;
             while (sent < totalBytes)
             {
                 var n = Math.Min(chunk.Length, totalBytes - sent);
                 try
                 {
-                    await stream.WriteAsync(chunk.AsMemory(0, n), _cts.Token);
+                    await stream.WriteAsync(chunk, 0, n, _cts.Token);
                     await stream.FlushAsync(_cts.Token);
                 }
                 catch { return; }
@@ -108,7 +141,7 @@ internal sealed class MiniHttpServer : IDisposable
         while (!_cts.IsCancellationRequested)
         {
             TcpClient client;
-            try { client = await _listener.AcceptTcpClientAsync(_cts.Token); }
+            try { client = await TestCompat.AcceptAsync(_listener, _cts.Token); }
             catch { break; }
             _ = Task.Run(async () =>
             {
@@ -119,14 +152,14 @@ internal sealed class MiniHttpServer : IDisposable
                         var stream = client.GetStream();
                         var header = await ReadHeadersAsync(stream);
                         if (header == null) return;
-                        var line = header.Split("\r\n")[0];
+                        var line = header.Substring(0, header.IndexOf("\r\n", StringComparison.Ordinal));
                         var parts = line.Split(' ');
                         var path = parts.Length >= 2 ? parts[1] : "/";
                         if (_routes.TryGetValue(path, out var handler)) await handler(stream);
                         else
                         {
                             var head = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
-                            await stream.WriteAsync(Encoding.ASCII.GetBytes(head));
+                            await TestCompat.WriteAsync(stream, Encoding.ASCII.GetBytes(head));
                         }
                     }
                     catch { }
@@ -142,7 +175,7 @@ internal sealed class MiniHttpServer : IDisposable
         while (data.Count < 32768)
         {
             int n;
-            try { n = await stream.ReadAsync(one); } catch { return null; }
+            try { n = await stream.ReadAsync(one, 0, 1); } catch { return null; }
             if (n <= 0) return null;
             data.Add(one[0]);
             int c = data.Count;

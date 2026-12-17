@@ -1,8 +1,8 @@
+using System.Net.Http;
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
 
 namespace GitHubGreen.Core;
 
@@ -31,14 +31,14 @@ public sealed class UpdateService
         return null;
     }
 
-    public static string? PickWindowsAsset(JsonElement assets, out string checksumsUrl)
+    public static string? PickWindowsAsset(JsonValue assets, out string checksumsUrl)
     {
         checksumsUrl = "";
         string? asset = null;
-        foreach (var a in assets.EnumerateArray())
+        foreach (var a in assets.Items)
         {
-            var name = a.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "";
-            var url = a.TryGetProperty("browser_download_url", out var u) ? u.GetString() ?? "" : "";
+            var name = a.TryGetProperty("name", out var n) ? n.AsString() ?? "" : "";
+            var url = a.TryGetProperty("browser_download_url", out var u) ? u.AsString() ?? "" : "";
             if (name == "SHA256SUMS.txt") checksumsUrl = url;
             else if (name.StartsWith("GitHubGreen-") && name.EndsWith("-windows-amd64.zip")) asset = url;
         }
@@ -59,18 +59,16 @@ public sealed class UpdateService
             req.Headers.TryAddWithoutValidation("User-Agent", $"GitHubGreen/{current}");
             using var resp = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false);
             if (resp.StatusCode != System.Net.HttpStatusCode.OK) throw new HttpRequestException($"GitHub API HTTP {(int)resp.StatusCode}");
-            await using var stream = await resp.Content.ReadAsStreamAsync(cts.Token).ConfigureAwait(false);
-            using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: cts.Token).ConfigureAwait(false);
-            var root = doc.RootElement;
-            var tag = root.TryGetProperty("tag_name", out var t) ? (t.GetString() ?? "").Trim().TrimStart('v', 'V') : "";
-            var html = root.TryGetProperty("html_url", out var h) ? h.GetString() ?? "" : "";
-            var notes = root.TryGetProperty("body", out var b) ? b.GetString() ?? "" : "";
-            var pre = root.TryGetProperty("prerelease", out var p) && p.GetBoolean();
-            var draft = root.TryGetProperty("draft", out var dr) && dr.GetBoolean();
-            var assets = root.TryGetProperty("assets", out var a) ? a : default;
+            var body = await Compat.WaitWithCancellationAsync(resp.Content.ReadAsStringAsync(), cts.Token).ConfigureAwait(false);
+            var root = Json.Parse(body);
+            var tag = root.TryGetProperty("tag_name", out var t) ? (t.AsString() ?? "").Trim().TrimStart('v', 'V') : "";
+            var html = root.TryGetProperty("html_url", out var h) ? h.AsString() ?? "" : "";
+            var notes = root.TryGetProperty("body", out var b) ? b.AsString() ?? "" : "";
+            var pre = root.TryGetProperty("prerelease", out var p) && p.AsBool();
+            var draft = root.TryGetProperty("draft", out var dr) && dr.AsBool();
             string? assetUrl = null;
             var sumsUrl = "";
-            if (assets.ValueKind == JsonValueKind.Array) assetUrl = PickWindowsAsset(assets, out sumsUrl);
+            if (root.TryGetProperty("assets", out var assets) && assets.IsArray) assetUrl = PickWindowsAsset(assets, out sumsUrl);
             var has = !pre && !draft && tag.Length > 0 && !string.IsNullOrEmpty(assetUrl) && IsNewer(tag, current);
             var state = has ? "available" : "upToDate";
             if (!has && IsNewer(tag, current) && string.IsNullOrEmpty(assetUrl)) state = "error";
@@ -105,24 +103,20 @@ public sealed class UpdateService
             using (var resp = await client.GetAsync(st.AssetUrl, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false))
             {
                 if (resp.StatusCode != System.Net.HttpStatusCode.OK) throw new HttpRequestException($"HTTP {(int)resp.StatusCode}");
-                await using var input = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-                await using var output = new FileStream(archive, FileMode.Create, FileAccess.Write, FileShare.None, 64 * 1024, true);
-                await input.CopyToAsync(output, ct).ConfigureAwait(false);
+                using var input = await resp.Content.ReadAsStreamAsync().ConfigureAwait(false);
+                using var output = new FileStream(archive, FileMode.Create, FileAccess.Write, FileShare.None, 64 * 1024, true);
+                await input.CopyToAsync(output, 64 * 1024, ct).ConfigureAwait(false);
             }
             string sumsText;
             using (var sumsResp = await client.GetAsync(st.ChecksumsUrl, ct).ConfigureAwait(false))
             {
                 if (sumsResp.StatusCode != System.Net.HttpStatusCode.OK) throw new HttpRequestException($"HTTP {(int)sumsResp.StatusCode}");
-                sumsText = await sumsResp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                sumsText = await Compat.WaitWithCancellationAsync(sumsResp.Content.ReadAsStringAsync(), ct).ConfigureAwait(false);
             }
             var want = FindChecksum(sumsText, st.AssetName) ?? throw new InvalidOperationException("SHA256SUMS.txt 中没有当前安装包的校验值，已中止更新");
-            string got;
-            await using (var fs = File.OpenRead(archive))
-            {
-                got = Convert.ToHexString(await SHA256.HashDataAsync(fs, ct).ConfigureAwait(false)).ToLowerInvariant();
-            }
+            var got = await Compat.Sha256FileHexAsync(archive, ct).ConfigureAwait(false);
             if (!string.Equals(want, got, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException($"更新包 SHA-256 校验失败（期望 {want[..Math.Min(12, want.Length)]}…，实际 {got[..12]}…）");
+                throw new InvalidOperationException($"更新包 SHA-256 校验失败（期望 {want.Substring(0, Math.Min(12, want.Length))}…，实际 {got.Substring(0, Math.Min(12, got.Length))}…）");
             _mutate(u => { u.State = "installing"; u.Detail = "校验通过，正在替换程序"; });
             var exe = _getExe();
             var exeDir = Path.GetDirectoryName(exe) ?? throw new InvalidOperationException("无法确定程序目录");

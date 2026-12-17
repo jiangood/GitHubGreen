@@ -36,12 +36,12 @@ public static class HostsService
     public static int ValidateBlock(string block)
     {
         var lines = block.Replace("\r\n", "\n").Trim().Split('\n');
-        if (lines.Length < 3 || lines[0].Trim() != StartMarker || lines[^1].Trim() != EndMarker) throw new ArgumentException("hosts 区块缺少起止标记");
+        if (lines.Length < 3 || lines[0].Trim() != StartMarker || lines[lines.Length - 1].Trim() != EndMarker) throw new ArgumentException("hosts 区块缺少起止标记");
         int entries = 0;
         foreach (var line in lines.Skip(1).Take(lines.Length - 2))
         {
             var t = line.Trim();
-            if (t.Length == 0 || t.StartsWith('#')) continue;
+            if (t.Length == 0 || t.StartsWith("#")) continue;
             var f = t.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
             if (f.Length != 2) throw new ArgumentException($"hosts 区块包含无效行: {t}");
             if (!NetUtil.IsIpv4(f[0])) throw new ArgumentException($"hosts 区块包含无效 IP: {f[0]}");
@@ -54,8 +54,8 @@ public static class HostsService
 
     private static (List<string> lines, string eol, bool bom) Normalize(string text)
     {
-        bool bom = text.StartsWith('\uFEFF');
-        if (bom) text = text[1..];
+        bool bom = text.Length > 0 && text[0] == '\uFEFF';
+        if (bom) text = text.Substring(1);
         var eol = text.Contains("\r\n") || text.Length == 0 ? "\r\n" : "\n";
         var body = text.Replace("\r\n", "\n").Replace('\r', '\n');
         return (body.Split('\n').ToList(), eol, bom);
@@ -81,7 +81,7 @@ public static class HostsService
             if (s < 0) break;
             result.RemoveRange(s, e - s + 1);
         }
-        while (result.Count > 0 && result[^1].Trim().Length == 0) result.RemoveAt(result.Count - 1);
+        while (result.Count > 0 && result[result.Count - 1].Trim().Length == 0) result.RemoveAt(result.Count - 1);
         return result;
     }
 
@@ -101,8 +101,8 @@ public static class HostsService
         for (int i = s + 1; i < e; i++)
         {
             var t = lines[i].Trim();
-            if (t.StartsWith("# Updated:") && DateTimeOffset.TryParse(t["# Updated:".Length..].Trim(), out var dto)) updated = dto.ToUnixTimeMilliseconds();
-            if (t.Length == 0 || t.StartsWith('#')) continue;
+            if (t.StartsWith("# Updated:") && DateTimeOffset.TryParse(t.Substring("# Updated:".Length).Trim(), out var dto)) updated = dto.ToUnixTimeMilliseconds();
+            if (t.Length == 0 || t.StartsWith("#")) continue;
             if (t.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length >= 2) entries++;
         }
         return (entries, updated);
@@ -194,13 +194,13 @@ public static class HostsService
             var content = File.ReadAllText(pendingPath);
             ValidateContent(content);
             WriteWithBackup(backupsDir, hostsPath, content);
-            File.WriteAllText(statusPath, System.Text.Json.JsonSerializer.Serialize(new { ok = true }), new UTF8Encoding(false));
+            File.WriteAllText(statusPath, "{\"ok\":true}", new UTF8Encoding(false));
             try { File.Delete(pendingPath); } catch { }
             return (true, "");
         }
         catch (Exception ex)
         {
-            try { File.WriteAllText(statusPath, System.Text.Json.JsonSerializer.Serialize(new { ok = false, error = ex.Message }), new UTF8Encoding(false)); } catch { }
+            try { File.WriteAllText(statusPath, "{\"ok\":false,\"error\":" + Json.EncodeString(ex.Message) + "}", new UTF8Encoding(false)); } catch { }
             return (false, ex.Message);
         }
     }

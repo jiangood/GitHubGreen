@@ -4,7 +4,6 @@ using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.Authentication;
 using System.Text;
-using System.Text.Json;
 
 namespace GitHubGreen.Core;
 
@@ -79,7 +78,7 @@ public static class Scanner
         foreach (var rawLine in text.Split('\n'))
         {
             var hash = rawLine.IndexOf('#');
-            var line = (hash >= 0 ? rawLine[..hash] : rawLine).Trim();
+            var line = (hash >= 0 ? rawLine.Substring(0, hash) : rawLine).Trim();
             if (line.Length == 0) continue;
             var fields = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
             if (fields.Length < 2 || !NetUtil.IsIpv4(fields[0])) continue;
@@ -103,17 +102,12 @@ public static class Scanner
             using (var connectCts = CancellationTokenSource.CreateLinkedTokenSource(ct))
             {
                 connectCts.CancelAfter(2300);
-                await tcp.ConnectAsync(ip, 443, connectCts.Token).ConfigureAwait(false);
+                await Compat.ConnectAsync(tcp, ip, 443, connectCts.Token).ConfigureAwait(false);
             }
             using var ssl = new SslStream(tcp.GetStream(), false);
             using var hsCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             hsCts.CancelAfter(2500);
-            await ssl.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
-            {
-                TargetHost = domain,
-                EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
-                CertificateRevocationCheckMode = System.Security.Cryptography.X509Certificates.X509RevocationMode.NoCheck,
-            }, hsCts.Token).ConfigureAwait(false);
+            await Compat.AuthenticateTlsAsync(ssl, domain, false, hsCts.Token).ConfigureAwait(false);
             return (true, Math.Max(1, sw.ElapsedMilliseconds), "");
         }
         catch (Exception ex)
@@ -129,22 +123,18 @@ public static class Scanner
         using var tcp = new TcpClient();
         try
         {
-            await tcp.ConnectAsync(ip, 443, cts.Token).ConfigureAwait(false);
+            await Compat.ConnectAsync(tcp, ip, 443, cts.Token).ConfigureAwait(false);
             using var ssl = new SslStream(tcp.GetStream(), false);
-            await ssl.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
-            {
-                TargetHost = domain,
-                EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
-                CertificateRevocationCheckMode = System.Security.Cryptography.X509Certificates.X509RevocationMode.NoCheck,
-            }, cts.Token).ConfigureAwait(false);
+            await Compat.AuthenticateTlsAsync(ssl, domain, false, cts.Token).ConfigureAwait(false);
             var req = $"GET / HTTP/1.1\r\nHost: {domain}\r\nUser-Agent: GitHubGreen/{AppInfo.Version} Windows\r\nAccept-Encoding: identity\r\nRange: bytes=0-1023\r\nConnection: close\r\n\r\n";
-            await ssl.WriteAsync(Encoding.ASCII.GetBytes(req), cts.Token).ConfigureAwait(false);
+            var reqBytes = Encoding.ASCII.GetBytes(req);
+            await ssl.WriteAsync(reqBytes, 0, reqBytes.Length, cts.Token).ConfigureAwait(false);
             await ssl.FlushAsync(cts.Token).ConfigureAwait(false);
             var buf = new byte[512];
             var line = new StringBuilder();
             while (line.Length < 400)
             {
-                var n = await ssl.ReadAsync(buf, cts.Token).ConfigureAwait(false);
+                var n = await ssl.ReadAsync(buf, 0, buf.Length, cts.Token).ConfigureAwait(false);
                 if (n <= 0) break;
                 for (int i = 0; i < n; i++)
                 {
@@ -168,8 +158,8 @@ public static class Scanner
         var started = Stopwatch.StartNew();
         var cands = CoreDomains.ToDictionary(d => d, _ => new List<Cand>());
         var gate = new object();
-        foreach (var (domain, ips) in Seeds)
-            foreach (var ip in ips) AddCandidate(cands, gate, domain, ip, "已知节点");
+        foreach (var seed in Seeds)
+            foreach (var ip in seed.Value) AddCandidate(cands, gate, seed.Key, ip, "已知节点");
 
         var dohCounts = new Dictionary<string, int>();
         var dohErrors = new Dictionary<string, string>();
@@ -185,8 +175,8 @@ public static class Scanner
                 {
                     var text = await NetUtil.GetTextAsync(NetUtil.Shared, url, 2 << 20, 6000, null, ct).ConfigureAwait(false) ?? "";
                     var parsed = ParseHostsText(text);
-                    foreach (var (host, ips) in parsed)
-                        foreach (var ip in ips) AddCandidate(cands, gate, host, ip, "GitHub520");
+                    foreach (var pair in parsed)
+                        foreach (var ip in pair.Value) AddCandidate(cands, gate, pair.Key, ip, "GitHub520");
                 }
                 catch { /* source failure is expected on some networks */ }
             }, ct));
@@ -202,20 +192,24 @@ public static class Scanner
                     {
                         var url = string.Format(template, Uri.EscapeDataString(d));
                         var body = await NetUtil.GetTextAsync(NetUtil.Shared, url, 1 << 20, 4500, "application/dns-json", ct).ConfigureAwait(false) ?? "";
-                        using var doc = JsonDocument.Parse(body);
-                        if (doc.RootElement.TryGetProperty("Status", out var st) && st.GetInt32() != 0) throw new IOException($"DoH 状态码 {st.GetInt32()}");
-                        if (!doc.RootElement.TryGetProperty("Answer", out var answers) || answers.ValueKind != JsonValueKind.Array) throw new IOException("没有 A 记录");
+                        var doc = Json.Parse(body);
+                        if (doc.TryGetProperty("Status", out var st) && st.AsInt() != 0) throw new IOException($"DoH 状态码 {st.AsInt()}");
+                        if (!doc.TryGetProperty("Answer", out var answers) || !answers.IsArray) throw new IOException("没有 A 记录");
                         var count = 0;
-                        foreach (var ans in answers.EnumerateArray())
+                        foreach (var ans in answers.Items)
                         {
-                            if (!ans.TryGetProperty("type", out var t) || t.GetInt32() != 1) continue;
-                            var data = ans.TryGetProperty("data", out var dv) ? dv.GetString() ?? "" : "";
+                            if (!ans.TryGetProperty("type", out var t) || t.AsInt() != 1) continue;
+                            var data = ans.TryGetProperty("data", out var dv) ? dv.AsString() ?? "" : "";
                             if (!NetUtil.IsIpv4(data)) continue;
                             AddCandidate(cands, gate, d, data, name);
                             count++;
                         }
                         if (count == 0) throw new IOException("没有 A 记录");
-                        lock (metaGate) { dohCounts[name] = dohCounts.GetValueOrDefault(name) + count; }
+                        lock (metaGate)
+                        {
+                            dohCounts.TryGetValue(name, out var current);
+                            dohCounts[name] = current + count;
+                        }
                     }
                     catch (Exception ex)
                     {
@@ -231,7 +225,7 @@ public static class Scanner
             {
                 try
                 {
-                    var addrs = await Dns.GetHostAddressesAsync(d, ct).ConfigureAwait(false);
+                    var addrs = await Compat.WaitWithCancellationAsync(Dns.GetHostAddressesAsync(d), ct).ConfigureAwait(false);
                     var ips = addrs.Where(a => a.AddressFamily == AddressFamily.InterNetwork).Select(a => a.ToString()).Where(NetUtil.IsIpv4).ToList();
                     foreach (var ip in ips) AddCandidate(cands, gate, d, ip, "本机 DNS");
                     lock (metaGate) { localCount += ips.Count; }

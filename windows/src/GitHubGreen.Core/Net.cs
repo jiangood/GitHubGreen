@@ -1,7 +1,7 @@
 using System.Net;
+using System.Net.Http;
 using System.Security.Authentication;
 using System.Text;
-using System.Text.Json;
 
 namespace GitHubGreen.Core;
 
@@ -11,6 +11,14 @@ public static class NetUtil
 
     public static HttpClient CreateClient(TimeSpan timeout, string? proxyUrl = null)
     {
+#if NETFRAMEWORK
+        var handler = new HttpClientHandler
+        {
+            AutomaticDecompression = DecompressionMethods.None,
+            AllowAutoRedirect = true,
+            MaxAutomaticRedirections = 10,
+        };
+#else
         var handler = new SocketsHttpHandler
         {
             AutomaticDecompression = DecompressionMethods.None,
@@ -19,6 +27,7 @@ public static class NetUtil
             AllowAutoRedirect = true,
             MaxAutomaticRedirections = 10,
         };
+#endif
         if (!string.IsNullOrWhiteSpace(proxyUrl))
         {
             handler.Proxy = new WebProxy(proxyUrl);
@@ -70,7 +79,7 @@ public static class NetUtil
         if (lower.Contains("reset")) return "连接被重置";
         if (lower.Contains("certificate") || lower.Contains("ssl") || lower.Contains("x509")) return "TLS 证书校验失败";
         if (lower.Contains("name or service") || lower.Contains("no such host")) return "域名解析失败";
-        return msg.Length > 70 ? msg[..70] + "…" : msg;
+        return msg.Length > 70 ? msg.Substring(0, 70) + "…" : msg;
     }
 
     public static async Task<string?> GetTextAsync(HttpClient client, string url, int maxBytes, int timeoutMs = 6000, string? accept = null, CancellationToken ct = default)
@@ -82,13 +91,13 @@ public static class NetUtil
         if (accept != null) req.Headers.TryAddWithoutValidation("Accept", accept);
         using var resp = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false);
         if (resp.StatusCode != HttpStatusCode.OK) throw new HttpRequestException($"HTTP {(int)resp.StatusCode}");
-        await using var stream = await resp.Content.ReadAsStreamAsync(cts.Token).ConfigureAwait(false);
+        using var stream = await resp.Content.ReadAsStreamAsync().ConfigureAwait(false);
         using var ms = new MemoryStream();
         var buf = new byte[16 * 1024];
         int total = 0;
         while (true)
         {
-            var n = await stream.ReadAsync(buf, cts.Token).ConfigureAwait(false);
+            var n = await stream.ReadAsync(buf, 0, buf.Length, cts.Token).ConfigureAwait(false);
             if (n <= 0) break;
             total += n;
             if (total > maxBytes) throw new IOException("响应内容过大");
@@ -100,9 +109,9 @@ public static class NetUtil
     public static long VersionToNumber(string? v)
     {
         if (string.IsNullOrWhiteSpace(v)) return 0;
-        v = v.Trim().TrimStart('v', 'V');
+        v = v!.Trim().TrimStart('v', 'V');
         var cut = v.IndexOfAny(new[] { '-', '+' });
-        if (cut >= 0) v = v[..cut];
+        if (cut >= 0) v = v.Substring(0, cut);
         var parts = v.Split('.');
         long N(int i) => i < parts.Length && int.TryParse(parts[i], out var n) ? n : 0;
         return N(0) * 1000000L + N(1) * 1000L + N(2);
@@ -191,12 +200,12 @@ public static class MirrorLogic
                 using var resp = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false);
                 if (resp.StatusCode != HttpStatusCode.OK && resp.StatusCode != HttpStatusCode.PartialContent)
                     throw new HttpRequestException($"HTTP {(int)resp.StatusCode}");
-                await using var stream = await resp.Content.ReadAsStreamAsync(cts.Token).ConfigureAwait(false);
+                using var stream = await resp.Content.ReadAsStreamAsync().ConfigureAwait(false);
                 var buf = new byte[1024];
                 int n = 0;
                 while (n < buf.Length)
                 {
-                    var r = await stream.ReadAsync(buf.AsMemory(n, buf.Length - n), cts.Token).ConfigureAwait(false);
+                    var r = await stream.ReadAsync(buf, n, buf.Length - n, cts.Token).ConfigureAwait(false);
                     if (r <= 0) break;
                     n += r;
                 }

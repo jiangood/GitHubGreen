@@ -15,11 +15,17 @@ if [[ -z "$DOTNET" || ! -x "$DOTNET" ]]; then
   exit 1
 fi
 
-echo "==> dotnet test (Core 单元测试)"
+echo "==> dotnet test (Core 单元测试, net8.0)"
 "$DOTNET" test "$ROOT/windows/tests/GitHubGreen.Core.Tests/GitHubGreen.Core.Tests.csproj" \
-  -c Release --nologo -p:Version="$VERSION"
+  -c Release -f net8.0 --nologo -p:Version="$VERSION"
 
-echo "==> dotnet build (WPF 客户端 + Core)"
+if [[ "${RUN_NET48_TESTS:-auto}" == "1" || ( "${RUN_NET48_TESTS:-auto}" == "auto" && "$(uname -s)" == MINGW* ) ]]; then
+  echo "==> dotnet test (Core 单元测试, .NET Framework 4.8)"
+  "$DOTNET" test "$ROOT/windows/tests/GitHubGreen.Core.Tests/GitHubGreen.Core.Tests.csproj" \
+    -c Release -f net48 --nologo -p:Version="$VERSION"
+fi
+
+echo "==> dotnet build (WPF 客户端 net48)"
 "$DOTNET" build "$ROOT/windows/src/GitHubGreen.App/GitHubGreen.App.csproj" \
   -c Release --nologo -p:Version="$VERSION"
 

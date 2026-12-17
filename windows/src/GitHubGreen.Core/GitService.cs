@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Text;
-using System.Text.Json;
 
 namespace GitHubGreen.Core;
 
@@ -34,13 +33,13 @@ public static class GitService
         {
             UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
             StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
+            Arguments = Compat.JoinArguments(args),
         };
-        foreach (var a in args) psi.ArgumentList.Add(a);
         using var p = Process.Start(psi) ?? throw new InvalidOperationException("无法启动 git");
         var stdout = p.StandardOutput.ReadToEndAsync();
         var stderr = p.StandardError.ReadToEndAsync();
         p.WaitForExit(15000);
-        if (!p.HasExited) { try { p.Kill(true); } catch { } throw new TimeoutException("git 命令执行超时"); }
+        if (!p.HasExited) { try { p.Kill(); } catch { } throw new TimeoutException("git 命令执行超时"); }
         return (stdout.GetAwaiter().GetResult().Trim(), p.ExitCode, stderr.GetAwaiter().GetResult().Trim());
     }
 
@@ -78,8 +77,8 @@ public static class GitService
     }
 
     private static string BackupPath(string dataDir) => Path.Combine(dataDir, "git-proxy-backup.json");
-    private static Backup? LoadBackup(string dataDir) => File.Exists(BackupPath(dataDir)) ? JsonSerializer.Deserialize<Backup>(File.ReadAllText(BackupPath(dataDir)), Json.Options) : null;
-    private static void SaveBackup(string dataDir, Backup b) => File.WriteAllText(BackupPath(dataDir), JsonSerializer.Serialize(b, Json.Options), new UTF8Encoding(false));
+    private static Backup? LoadBackup(string dataDir) => File.Exists(BackupPath(dataDir)) ? Json.Deserialize<Backup>(File.ReadAllText(BackupPath(dataDir))) : null;
+    private static void SaveBackup(string dataDir, Backup b) => File.WriteAllText(BackupPath(dataDir), Json.Serialize(b), new UTF8Encoding(false));
 
     public static GitInfo Detect(string dataDir, string proxyUrl)
     {

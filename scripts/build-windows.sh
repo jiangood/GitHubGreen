@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the C# WPF Windows x64 portable package (.NET 8, self-contained single file).
+# Build the C# WPF Windows x64 portable package (.NET Framework 4.8 built into Windows 10/11).
 # Requirements: .NET 8 SDK (DOTNET=... or dotnet on PATH), zip or python3 for archiving.
 # Decoupled from machine paths: override VERSION and DOTNET via environment variables.
 set -euo pipefail
@@ -22,12 +22,9 @@ OUT="$DIST/$NAME"
 mkdir -p "$DIST"
 rm -rf "$OUT" "$DIST/$NAME.zip"
 
-echo "==> 发布 C# WPF Windows 单文件程序（version=$VERSION）"
+echo "==> 发布 C# WPF Windows 程序（.NET Framework 4.8，version=$VERSION）"
 "$DOTNET" publish "$ROOT/windows/src/GitHubGreen.App/GitHubGreen.App.csproj" \
-  -c Release -r win-x64 --self-contained true \
-  -p:PublishSingleFile=true \
-  -p:IncludeNativeLibrariesForSelfExtract=true \
-  -p:EnableCompressionInSingleFile=true \
+  -c Release --no-self-contained \
   -p:DebugType=none -p:DebugSymbols=false \
   -p:Version="$VERSION" \
   -p:InformationalVersion="$VERSION" \
@@ -46,8 +43,8 @@ cat > "$OUT/使用说明.txt" <<'TXT'
 GitHubGreen Windows 绿色版
 ==========================
 
-GitHubGreen 是 Windows 原生（C# / .NET 8 WPF）的 GitHub 访问加速工具：
-绿色便携、无需安装、不写注册表、不装服务，所有配置、备份和下载文件都保存在
+GitHubGreen 是 Windows 原生（C# / .NET Framework 4.8 WPF）的 GitHub 访问加速工具：
+绿色便携、单文件约 300 KB、不写注册表、不装服务（Windows 10/11 自带 .NET Framework 4.8），所有配置、备份和下载文件都保存在
 程序旁的 GitHubGreen-data 目录中（不可写时回退到当前用户的本地应用数据目录）。
 
 快速开始

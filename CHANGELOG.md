@@ -1,5 +1,13 @@
 # 更新日志
 
+## [2.0.2] - 2026-12-17
+
+### 优化
+- **Windows 产物大幅瘦身**：Windows 客户端改为目标 `.NET Framework 4.8`（Windows 10/11 内置运行时），App 将 Core 源码链接编译为单个 `GitHubGreen.exe`（约 300 KB），发行 zip 由约 59 MB 降至约 **185 KB**，运行时无需额外安装 .NET 运行时或携带任何第三方 DLL。
+- 移除 `System.Text.Json` 依赖，改用内置轻量 JSON 读写器（兼容原有 `state.json`/Git 备份等 camelCase 数据格式）；补充 JSON 往返与 GitHub Release 资产解析单元测试。
+- 新增 `net48` 兼容层（TLS/HTTP/文件/进程/网络/时间 API 条件分支）；`GitHubGreen.Core` 与测试项目同时支持 `net8.0;net48`，Windows CI 会分别执行两套框架的单元测试，Linux 本地执行 `net8.0` 测试。
+- 同步版本号至 2.0.2，并重新验证 Windows 单文件打包、Android APK 构建与 GitHub Release 自动更新链路。
+
 ## [2.0.1] - 2026-12-17
 
 ### 修复

@@ -13,7 +13,7 @@ public sealed class ProxyAndDownloadTests
         var one = new byte[1];
         while (data.Count < 32768)
         {
-            var n = await stream.ReadAsync(one);
+            var n = await stream.ReadAsync(one, 0, 1);
             if (n <= 0) break;
             data.Add(one[0]);
             int c = data.Count;
@@ -35,7 +35,7 @@ public sealed class ProxyAndDownloadTests
             while (!echoCts.IsCancellationRequested)
             {
                 TcpClient conn;
-                try { conn = await echo.AcceptTcpClientAsync(echoCts.Token); }
+                try { conn = await TestCompat.AcceptAsync(echo, echoCts.Token); }
                 catch { break; }
                 _ = Task.Run(async () =>
                 {
@@ -46,9 +46,9 @@ public sealed class ProxyAndDownloadTests
                         while (true)
                         {
                             int n;
-                            try { n = await s.ReadAsync(buf, echoCts.Token); } catch { break; }
+                            try { n = await s.ReadAsync(buf, 0, buf.Length, echoCts.Token); } catch { break; }
                             if (n <= 0) break;
-                            try { await s.WriteAsync(buf.AsMemory(0, n), echoCts.Token); } catch { break; }
+                            try { await s.WriteAsync(buf, 0, n, echoCts.Token); } catch { break; }
                         }
                     }
                 });
@@ -71,15 +71,16 @@ public sealed class ProxyAndDownloadTests
                 await client.ConnectAsync(IPAddress.Loopback, port);
                 var stream = client.GetStream();
                 var req = Encoding.ASCII.GetBytes($"CONNECT example.test:{echoPort} HTTP/1.1\r\nHost: example.test:{echoPort}\r\n\r\n");
-                await stream.WriteAsync(req);
+                await stream.WriteAsync(req, 0, req.Length);
                 var headers = await ReadHeadersAsync(stream);
                 Assert.Contains("200 Connection Established", headers);
-                await stream.WriteAsync(Encoding.ASCII.GetBytes("hello-green"));
+                var hello = Encoding.ASCII.GetBytes("hello-green");
+                await stream.WriteAsync(hello, 0, hello.Length);
                 var read = new byte[11];
                 int got = 0;
                 while (got < read.Length)
                 {
-                    var n = await stream.ReadAsync(read.AsMemory(got));
+                    var n = await stream.ReadAsync(read, got, read.Length - got);
                     if (n <= 0) break;
                     got += n;
                 }
@@ -92,7 +93,7 @@ public sealed class ProxyAndDownloadTests
                 await client.ConnectAsync(IPAddress.Loopback, port);
                 var stream = client.GetStream();
                 var req = Encoding.ASCII.GetBytes("GET /pac HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
-                await stream.WriteAsync(req);
+                await stream.WriteAsync(req, 0, req.Length);
                 using var reader = new StreamReader(stream, Encoding.UTF8);
                 var body = await reader.ReadToEndAsync();
                 Assert.Contains("200 OK", body);
@@ -114,7 +115,7 @@ public sealed class ProxyAndDownloadTests
         {
             echoCts.Cancel();
             try { echo.Stop(); } catch { }
-            try { await acceptTask.WaitAsync(TimeSpan.FromSeconds(2)); } catch { }
+            try { await TestCompat.WaitWithTimeoutAsync(acceptTask, 2000); } catch { }
         }
     }
 

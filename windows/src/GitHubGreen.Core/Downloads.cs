@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http;
 using System.Text.RegularExpressions;
 
 namespace GitHubGreen.Core;
@@ -64,7 +65,7 @@ public sealed class DownloadManager
             var path = UniquePath(filename);
             var task = new DownloadTask
             {
-                Id = "dl-" + TimeUtil.NowMs().ToString("x") + "-" + Guid.NewGuid().ToString("N")[..6],
+                Id = "dl-" + TimeUtil.NowMs().ToString("x") + "-" + Guid.NewGuid().ToString("N").Substring(0, 6),
                 Url = raw, MirrorChoice = choice, Filename = Path.GetFileName(path), Path = path, Status = "downloading", CreatedAt = TimeUtil.NowMs(),
             };
             _tasks.Insert(0, task);
@@ -176,7 +177,7 @@ public sealed class DownloadManager
             }
         }
         var last = errors.LastOrDefault() ?? "没有可用通道";
-        if (last.Length > 160) last = last[..160] + "…";
+        if (last.Length > 160) last = last.Substring(0, 160) + "…";
         lock (_gate)
         {
             var t = Find(id);
@@ -213,20 +214,20 @@ public sealed class DownloadManager
         if (resp.StatusCode != HttpStatusCode.OK && resp.StatusCode != HttpStatusCode.PartialContent) throw new HttpRequestException($"HTTP {(int)resp.StatusCode}");
         var total = resp.Content.Headers.ContentLength ?? 0;
         var part = finalPath + ".part";
-        await using var input = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-        await using var output = new FileStream(part, FileMode.Create, FileAccess.Write, FileShare.None, 64 * 1024, true);
+        using var input = await resp.Content.ReadAsStreamAsync().ConfigureAwait(false);
+        using var output = new FileStream(part, FileMode.Create, FileAccess.Write, FileShare.None, 64 * 1024, true);
         var buf = new byte[64 * 1024];
         long done = 0, lastDone = 0;
-        var lastTick = Environment.TickCount64;
+        var lastTick = TimeUtil.TickMs();
         var lastPersist = lastTick;
         Update(id, t => { t.Total = total; t.Done = 0; t.Speed = 0; });
         while (true)
         {
-            var n = await input.ReadAsync(buf, ct).ConfigureAwait(false);
+            var n = await input.ReadAsync(buf, 0, buf.Length, ct).ConfigureAwait(false);
             if (n <= 0) break;
-            await output.WriteAsync(buf.AsMemory(0, n), ct).ConfigureAwait(false);
+            await output.WriteAsync(buf, 0, n, ct).ConfigureAwait(false);
             done += n;
-            var now = Environment.TickCount64;
+            var now = TimeUtil.TickMs();
             var elapsed = now - lastTick;
             long? speed = null;
             if (elapsed >= 300) { speed = (long)((done - lastDone) * 1000.0 / Math.Max(1, elapsed)); lastTick = now; lastDone = done; }
@@ -236,7 +237,7 @@ public sealed class DownloadManager
         await output.FlushAsync(ct).ConfigureAwait(false);
         if (total > 0 && done != total) throw new IOException($"下载不完整（{done}/{total} 字节）");
         output.Close();
-        File.Move(part, finalPath, true);
+        Compat.MoveReplace(part, finalPath);
     }
 
     private string UniquePath(string filename)
@@ -256,14 +257,14 @@ public sealed class DownloadManager
 
     public static string SanitizeFilename(string input)
     {
-        var cleaned = new string(input.Trim().Select(ch => char.IsControl(ch) || ch < 32 || ch == 127 || "<>:\"/\\|?*".Contains(ch) ? '_' : ch).ToArray());
+        var cleaned = new string(input.Trim().Select(ch => char.IsControl(ch) || ch < 32 || ch == 127 || "<>:\"/\\|?*".IndexOf(ch) >= 0 ? '_' : ch).ToArray());
         cleaned = cleaned.Trim().TrimEnd('.', ' ');
         if (cleaned.Length == 0 || cleaned == "." || cleaned == "..") return "github-download";
         if (cleaned.Length > 120)
         {
             var ext = Path.GetExtension(cleaned);
             if (ext.Length > 12) ext = "";
-            cleaned = cleaned[..(120 - ext.Length)] + ext;
+            cleaned = cleaned.Substring(0, 120 - ext.Length) + ext;
         }
         var baseName = Path.GetFileNameWithoutExtension(cleaned).ToUpperInvariant();
         if (baseName is "CON" or "PRN" or "AUX" or "NUL" || Regex.IsMatch(baseName, "^(COM|LPT)[1-9]$")) cleaned = "_" + cleaned;
@@ -273,8 +274,8 @@ public sealed class DownloadManager
     public static string FileNameFromUrl(string canonicalUrl)
     {
         var path = Uri.TryCreate(canonicalUrl, UriKind.Absolute, out var u) ? u.AbsolutePath : "";
-        if (string.IsNullOrEmpty(path) || path.EndsWith('/')) return "github-download";
-        var seg = Uri.UnescapeDataString(path[(path.LastIndexOf('/') + 1)..]);
+        if (string.IsNullOrEmpty(path) || path.EndsWith("/")) return "github-download";
+        var seg = Uri.UnescapeDataString(path.Substring(path.LastIndexOf('/') + 1));
         return SanitizeFilename(seg);
     }
 }

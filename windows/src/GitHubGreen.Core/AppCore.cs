@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Text;
-using System.Text.Json;
 
 namespace GitHubGreen.Core;
 
@@ -37,9 +36,9 @@ public sealed class AppCore : IDisposable
 
     public AppCore(string? exePath = null, string? dataDirOverride = null)
     {
-        _exePath = exePath ?? Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "GitHubGreen.exe");
+        _exePath = exePath ?? Compat.ExecutablePath();
         UpdateService.CleanupOldExecutables(_exePath);
-        var exeDir = Path.GetDirectoryName(_exePath) ?? AppContext.BaseDirectory;
+        var exeDir = Path.GetDirectoryName(_exePath) ?? AppDomain.CurrentDomain.BaseDirectory;
         string dataDir;
         var portable = false;
         if (!string.IsNullOrWhiteSpace(dataDirOverride))
@@ -81,7 +80,7 @@ public sealed class AppCore : IDisposable
         {
             try
             {
-                var ps = JsonSerializer.Deserialize<PersistedState>(File.ReadAllText(StatePath), Json.Options);
+                var ps = Json.Deserialize<PersistedState>(File.ReadAllText(StatePath));
                 if (ps?.Downloads != null) _downloads.Load(ps.Downloads);
             }
             catch { }
@@ -108,7 +107,7 @@ public sealed class AppCore : IDisposable
                 _mirrors = MirrorLogic.BuildMirrors(Array.Empty<string>(), Array.Empty<Mirror>());
                 return;
             }
-            var ps = JsonSerializer.Deserialize<PersistedState>(File.ReadAllText(StatePath), Json.Options) ?? new PersistedState();
+            var ps = Json.Deserialize<PersistedState>(File.ReadAllText(StatePath)) ?? new PersistedState();
             try { _settings = NormalizeSettings(ps.Settings); } catch { _settings = new Settings(); }
             _scan = ps.Scan;
             _hostsAppliedAt = ps.HostsAppliedAt;
@@ -131,7 +130,7 @@ public sealed class AppCore : IDisposable
         foreach (var raw in input.CustomMirrors ?? new List<string>())
         {
             var line = (raw ?? "").Trim();
-            if (line.Length == 0 || line.StartsWith('#')) continue;
+            if (line.Length == 0 || line.StartsWith("#")) continue;
             var tpl = MirrorLogic.NormalizeTemplate(line);
             if (!seen.Add(tpl)) continue;
             outS.CustomMirrors.Add(tpl);
@@ -159,8 +158,8 @@ public sealed class AppCore : IDisposable
             }
             ps.Downloads = _downloads?.Snapshot() ?? new List<DownloadTask>();
             var tmp = StatePath + ".tmp";
-            File.WriteAllText(tmp, JsonSerializer.Serialize(ps, Json.Options), new UTF8Encoding(false));
-            File.Move(tmp, StatePath, true);
+            File.WriteAllText(tmp, Json.Serialize(ps), new UTF8Encoding(false));
+            Compat.MoveReplace(tmp, StatePath);
         }
         catch { /* best effort */ }
     }
@@ -433,13 +432,13 @@ public sealed class AppCore : IDisposable
         {
             try
             {
-                using var doc = JsonDocument.Parse(File.ReadAllText(status));
-                var ok = doc.RootElement.TryGetProperty("ok", out var okEl) && okEl.GetBoolean();
+                var doc = Json.Parse(File.ReadAllText(status));
+                var ok = doc.TryGetProperty("ok", out var okEl) && okEl.AsBool();
                 if (ok) return;
-                var err = doc.RootElement.TryGetProperty("error", out var e) ? e.GetString() : "";
+                var err = doc.TryGetProperty("error", out var e) ? e.AsString() ?? "" : "";
                 throw new InvalidOperationException("Hosts 写入失败: " + err);
             }
-            catch (JsonException) { }
+            catch (JsonParseException) { }
         }
         if (HostsService.ReadHosts(_hostsPath) == desired) return;
         throw new InvalidOperationException("管理员操作未完成，Hosts 未修改");
@@ -465,7 +464,7 @@ public sealed class AppCore : IDisposable
             foreach (var raw in text.Replace("\r\n", "\n").Split('\n'))
             {
                 var line = raw.Trim();
-                if (line.Length == 0 || line.StartsWith('#')) continue;
+                if (line.Length == 0 || line.StartsWith("#")) continue;
                 var tpl = MirrorLogic.NormalizeTemplate(line);
                 if (seen.Add(tpl)) parsed.Add(tpl);
                 if (parsed.Count > 8) return "自定义镜像最多 8 个，请精简后再保存。";

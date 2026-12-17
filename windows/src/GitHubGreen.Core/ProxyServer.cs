@@ -32,10 +32,10 @@ public sealed class ProxyServer : IDisposable
     public void UpdateIps(Dictionary<string, List<string>> ips)
     {
         var clean = new Dictionary<string, List<string>>();
-        foreach (var (host, list) in ips)
+        foreach (var pair in ips)
         {
-            var h = NormalizeHost(host);
-            var dedup = list.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct().ToList();
+            var h = NormalizeHost(pair.Key);
+            var dedup = pair.Value.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct().ToList();
             if (h.Length > 0 && dedup.Count > 0) clean[h] = dedup;
         }
         lock (_gate)
@@ -108,7 +108,7 @@ public sealed class ProxyServer : IDisposable
         while (!ct.IsCancellationRequested)
         {
             TcpClient client;
-            try { client = await listener.AcceptTcpClientAsync(ct).ConfigureAwait(false); }
+            try { client = await Compat.AcceptTcpClientAsync(listener, ct).ConfigureAwait(false); }
             catch (OperationCanceledException) { break; }
             catch (ObjectDisposedException) { break; }
             catch (SocketException) { if (ct.IsCancellationRequested) break; continue; }
@@ -135,7 +135,8 @@ public sealed class ProxyServer : IDisposable
         var stream = client.GetStream();
         var header = await ReadHeadersAsync(stream, ct).ConfigureAwait(false);
         if (header is null) return;
-        var firstLine = header.Split("\r\n", 2)[0];
+        var nl = header.IndexOf("\r\n", StringComparison.Ordinal);
+        var firstLine = nl >= 0 ? header.Substring(0, nl) : header;
         var parts = firstLine.Split(' ');
         if (parts.Length < 2) return;
         var method = parts[0].ToUpperInvariant();
@@ -150,30 +151,30 @@ public sealed class ProxyServer : IDisposable
                 var pac = BuildPac();
                 var body = Encoding.UTF8.GetBytes(pac);
                 var resp = Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: application/x-ns-proxy-autoconfig; charset=utf-8\r\nContent-Length: {body.Length}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n");
-                await stream.WriteAsync(resp, ct).ConfigureAwait(false);
-                await stream.WriteAsync(body, ct).ConfigureAwait(false);
+                await stream.WriteAsync(resp, 0, resp.Length, ct).ConfigureAwait(false);
+                await stream.WriteAsync(body, 0, body.Length, ct).ConfigureAwait(false);
                 return;
             }
             var err = Encoding.UTF8.GetBytes("HTTP/1.1 400 Bad Request\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: 75\r\nConnection: close\r\n\r\nGitHubGreen proxy supports HTTPS CONNECT tunnels and the /pac endpoint only.");
-            await stream.WriteAsync(err, ct).ConfigureAwait(false);
+            await stream.WriteAsync(err, 0, err.Length, ct).ConfigureAwait(false);
             return;
         }
         if (method != "CONNECT")
         {
             var err = Encoding.ASCII.GetBytes("HTTP/1.1 405 Method Not Allowed\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-            await stream.WriteAsync(err, ct).ConfigureAwait(false);
+            await stream.WriteAsync(err, 0, err.Length, ct).ConfigureAwait(false);
             return;
         }
 
         var hostPort = target;
-        if (!hostPort.Contains(':')) hostPort += ":443";
+        if (hostPort.IndexOf(':') < 0) hostPort += ":443";
         var idx = hostPort.LastIndexOf(':');
-        var host = NormalizeHost(hostPort[..idx]);
-        var portStr = hostPort[(idx + 1)..];
+        var host = NormalizeHost(hostPort.Substring(0, idx));
+        var portStr = hostPort.Substring(idx + 1);
         if (!int.TryParse(portStr, out var port) || port < 1 || port > 65535 || host.Length == 0)
         {
             var bad = Encoding.ASCII.GetBytes("HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-            await stream.WriteAsync(bad, ct).ConfigureAwait(false);
+            await stream.WriteAsync(bad, 0, bad.Length, ct).ConfigureAwait(false);
             return;
         }
 
@@ -182,13 +183,13 @@ public sealed class ProxyServer : IDisposable
         catch
         {
             var bad = Encoding.ASCII.GetBytes("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-            try { await stream.WriteAsync(bad, ct).ConfigureAwait(false); } catch { }
+            try { await stream.WriteAsync(bad, 0, bad.Length, ct).ConfigureAwait(false); } catch { }
             return;
         }
         using (upstream)
         {
             var ok = Encoding.ASCII.GetBytes("HTTP/1.1 200 Connection Established\r\nProxy-Agent: GitHubGreen\r\n\r\n");
-            await stream.WriteAsync(ok, ct).ConfigureAwait(false);
+            await stream.WriteAsync(ok, 0, ok.Length, ct).ConfigureAwait(false);
             var upStream = upstream.GetStream();
             var c2u = RelayAsync(stream, upStream, true, ct);
             var u2c = RelayAsync(upStream, stream, false, ct);
@@ -206,9 +207,9 @@ public sealed class ProxyServer : IDisposable
         {
             while (true)
             {
-                var n = await from.ReadAsync(buf, ct).ConfigureAwait(false);
+                var n = await from.ReadAsync(buf, 0, buf.Length, ct).ConfigureAwait(false);
                 if (n <= 0) break;
-                await to.WriteAsync(buf.AsMemory(0, n), ct).ConfigureAwait(false);
+                await to.WriteAsync(buf, 0, n, ct).ConfigureAwait(false);
                 if (up) Interlocked.Add(ref _bytesUp, n); else Interlocked.Add(ref _bytesDown, n);
             }
         }
@@ -222,7 +223,7 @@ public sealed class ProxyServer : IDisposable
         while (data.Count < 32768)
         {
             int n;
-            try { n = await stream.ReadAsync(one, ct).ConfigureAwait(false); } catch { return null; }
+            try { n = await stream.ReadAsync(one, 0, 1, ct).ConfigureAwait(false); } catch { return null; }
             if (n <= 0) return null;
             data.Add(one[0]);
             int c = data.Count;
@@ -283,7 +284,7 @@ public sealed class ProxyServer : IDisposable
         {
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             cts.CancelAfter(timeoutMs);
-            await client.ConnectAsync(ip, port, cts.Token).ConfigureAwait(false);
+            await Compat.ConnectAsync(client, ip, port, cts.Token).ConfigureAwait(false);
             return client;
         }
         catch { client.Dispose(); return null; }
@@ -294,7 +295,7 @@ public sealed class ProxyServer : IDisposable
         var client = new TcpClient();
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(10000);
-        await client.ConnectAsync(host, port, cts.Token).ConfigureAwait(false);
+        await Compat.ConnectAsync(client, host, port, cts.Token).ConfigureAwait(false);
         return client;
     }
 
@@ -305,22 +306,18 @@ public sealed class ProxyServer : IDisposable
         using var tcp = new TcpClient();
         try
         {
-            await tcp.ConnectAsync(ip, 443, cts.Token).ConfigureAwait(false);
+            await Compat.ConnectAsync(tcp, ip, 443, cts.Token).ConfigureAwait(false);
             using var ssl = new SslStream(tcp.GetStream(), false);
-            await ssl.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
-            {
-                TargetHost = host,
-                EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
-                CertificateRevocationCheckMode = System.Security.Cryptography.X509Certificates.X509RevocationMode.NoCheck,
-            }, cts.Token).ConfigureAwait(false);
+            await Compat.AuthenticateTlsAsync(ssl, host, false, cts.Token).ConfigureAwait(false);
             var req = $"GET / HTTP/1.1\r\nHost: {host}\r\nUser-Agent: GitHubGreen/{AppInfo.Version} Windows\r\nAccept-Encoding: identity\r\nRange: bytes=0-1023\r\nConnection: close\r\n\r\n";
-            await ssl.WriteAsync(Encoding.ASCII.GetBytes(req), cts.Token).ConfigureAwait(false);
+            var reqBytes = Encoding.ASCII.GetBytes(req);
+            await ssl.WriteAsync(reqBytes, 0, reqBytes.Length, cts.Token).ConfigureAwait(false);
             await ssl.FlushAsync(cts.Token).ConfigureAwait(false);
             var buf = new byte[1024];
             var line = new StringBuilder();
             while (line.Length < 400)
             {
-                var n = await ssl.ReadAsync(buf, cts.Token).ConfigureAwait(false);
+                var n = await ssl.ReadAsync(buf, 0, buf.Length, cts.Token).ConfigureAwait(false);
                 if (n <= 0) break;
                 for (int i = 0; i < n; i++)
                 {

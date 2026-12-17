@@ -14,12 +14,16 @@ public sealed class UpdateAndAppCoreTests
         {
             var entry = zip.CreateEntry(entryName);
             using var s = entry.Open();
-            s.Write(content);
+            s.Write(content, 0, content.Length);
         }
         return ms.ToArray();
     }
 
-    private static string Sha256(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+    private static string Sha256(byte[] bytes)
+    {
+        using var sha = SHA256.Create();
+        return BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
+    }
 
     [Fact]
     public async Task UpdateService_AppliesVerifiedZipAndReplacesExecutable()
