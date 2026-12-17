@@ -17,76 +17,86 @@ public sealed class MainForm : Form
     private readonly Timer _noticeTimer;
     private readonly List<BackupVm> _backupVms = new();
 
-    // Top bar.
-    private readonly Label _versionLabel = new();
-    private readonly Label _topStatusLabel = new();
+    private readonly SidebarPanel _sidebar = new();
+    private readonly NavButton _navMain = new();
+    private readonly NavButton _navSettings = new();
+    private readonly SidebarFooter _sidebarFooter = new();
+    private readonly PageHeader _header = new();
+    private readonly ScrollHost _scrollMain = new();
+    private readonly ScrollHost _scrollSettings = new();
+    private readonly StatusBar _statusBar = new();
 
     // Main page.
+    private readonly PillBadge _modeBadge = new();
     private readonly Label _statusHeadline = new();
-    private readonly Label _heroDesc = new();
-    private readonly Label _heroOk = new();
-    private readonly Label _heroFastest = new();
-    private readonly Label _heroHosts = new();
-    private readonly Label _heroHostsMeta = new();
-    private readonly Label _heroUpdated = new();
-    private readonly Button _btnToggle = new();
-    private readonly Button _btnSecondary = new();
+    private readonly WrappedLabel _heroDesc = new();
+    private readonly PillButton _btnToggle = new();
+    private readonly PillButton _btnSecondary = new();
+    private readonly MetricTile _metricRoutes = new();
+    private readonly MetricTile _metricHosts = new();
+    private readonly MetricTile _metricTime = new();
 
     // Hosts details.
-    private readonly Label _hostsStatusLabel = new();
-    private readonly Label _hostsBadgeLabel = new();
-    private readonly Label _hostsMetaLabel = new();
-    private readonly TextBox _hostsPathBox = new();
-    private readonly FlowLayoutPanel _hostsBackupPanel = new();
-    private readonly ComboBox _hostsBackupCombo = new();
-    private readonly Button _btnHostsRestore = new();
+    private readonly PillBadge _hostsBadge = new();
+    private readonly RoundedTextField _hostsPath = new();
+    private readonly WrappedLabel _hostsMeta = new();
+    private readonly LayoutPanel _hostsBackupRow = new();
+    private readonly ThemedDropDown _hostsBackupDrop = new();
+    private readonly PillButton _btnHostsRestore = new();
+    private readonly WrappedLabel _hostsNote = new();
 
     // Routes.
-    private readonly Label _routesMetaLabel = new();
-    private readonly Label _routesBadgeLabel = new();
-    private readonly Label _routesEmptyLabel = new();
-    private readonly ListView _routesList = new();
+    private readonly PillBadge _routesBadge = new();
+    private readonly RouteListView _routesList = new();
 
     // Settings page.
-    private readonly Label _updateText = new();
-    private readonly Button _btnCheckUpdate = new();
-    private readonly Button _btnDownloadUpdate = new();
-    private readonly Button _btnOpenDownload = new();
-    private readonly Label _settingsMetaLabel = new();
-    private readonly Label _portableBadgeLabel = new();
-    private readonly Label _pathDataLabel = new();
+    private readonly PillBadge _updateBadge = new();
+    private readonly WrappedLabel _updateText = new();
+    private readonly StackPanel _updateProgressRow = new();
+    private readonly SlimProgress _updateProgress = new();
+    private readonly Label _updateProgressLabel = new();
+    private readonly TransparentFlow _updateButtonsRow = new();
+    private readonly PillButton _btnCheckUpdate = new();
+    private readonly PillButton _btnDownloadUpdate = new();
+    private readonly PillButton _btnOpenDownload = new();
+    private readonly PillBadge _portableBadge = new();
+    private readonly RoundedTextField _dataPath = new();
+    private readonly PillButton _btnOpenData = new();
+    private readonly PillButton _btnQuit = new();
 
-    // Status bar.
-    private readonly StatusStrip _statusStrip = new();
-    private readonly ToolStripStatusLabel _statusLabel = new();
-    private readonly ToolStripStatusLabel _footerLabel = new();
-
+    private int _currentPage;
     private bool _busyLocal;
     private bool _updateBusy;
     private bool _downloading;
     private long _lastScanAt = -1;
     private string _lastBackupSignature = "";
     private string _selectedBackup = "";
+    private long _downloadDone;
+    private long _downloadTotal;
 
     public MainForm(AppCore core)
     {
         _core = core;
 
         Text = "GitHubGreen";
-        Width = 820;
-        Height = 620;
-        MinimumSize = new Size(700, 520);
+        Width = 940;
+        Height = 720;
+        MinimumSize = new Size(800, 600);
         StartPosition = FormStartPosition.CenterScreen;
-        Font = SystemFonts.MessageBoxFont;
+        Font = AppFonts.Base;
+        BackColor = Theme.Bg;
+        AutoScaleDimensions = new SizeF(96F, 96F);
         AutoScaleMode = AutoScaleMode.Dpi;
+        DoubleBuffered = true;
         try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
 
         BuildUi();
+        ShowPage(0, focus: false);
 
         _core.Notified += OnCoreNotified;
-        _hostsBackupCombo.SelectedIndexChanged += (_, _) =>
+        _hostsBackupDrop.SelectedValueChanged += (_, _) =>
         {
-            if (_hostsBackupCombo.SelectedItem is BackupVm vm) _selectedBackup = vm.Name;
+            if (_hostsBackupDrop.SelectedValue is BackupVm vm) _selectedBackup = vm.Name;
         };
 
         _liveTimer = new Timer { Interval = 1000 };
@@ -95,8 +105,7 @@ public sealed class MainForm : Form
         _noticeTimer.Tick += (_, _) =>
         {
             _noticeTimer.Stop();
-            _statusLabel.Text = "就绪";
-            _statusLabel.ForeColor = SystemColors.ControlText;
+            _statusBar.SetMessage("就绪", BadgeTone.Neutral);
         };
 
         RefreshAll();
@@ -134,432 +143,424 @@ public sealed class MainForm : Form
 
     private void ShowNotice(string title, string message, string type)
     {
-        _statusLabel.Text = string.IsNullOrWhiteSpace(message) ? title : $"{title}：{message}";
-        _statusLabel.ForeColor = type switch
+        var text = string.IsNullOrWhiteSpace(message) ? title : $"{title}：{message}";
+        var tone = type switch
         {
-            "error" => Color.Firebrick,
-            "warn" => Color.DarkGoldenrod,
-            "success" => Color.SeaGreen,
-            _ => SystemColors.ControlText,
+            "error" => BadgeTone.Danger,
+            "warn" => BadgeTone.Warn,
+            "success" => BadgeTone.Success,
+            _ => BadgeTone.Info,
         };
+        _statusBar.SetMessage(text, tone);
         _noticeTimer.Stop();
         _noticeTimer.Start();
     }
 
-    // ------------------------------------------------------------------ layout
+    // ------------------------------------------------------------------ layout helpers
 
-    private Font UiFont(FontStyle style = FontStyle.Regular) => new Font(Font, style);
-
-    private static Label MakeLabel(string text, bool autoSize = true, ContentAlignment align = ContentAlignment.MiddleLeft)
+    private static Label MakeLabel(string text, Font font, Color color, bool autoSize = true)
     {
         return new Label
         {
             Text = text,
             AutoSize = autoSize,
-            TextAlign = align,
-            Margin = new Padding(0, 0, 0, 3),
+            Font = font,
+            ForeColor = color,
+            BackColor = Color.Transparent,
+            UseMnemonic = false,
+            Margin = new Padding(0),
         };
     }
 
-    private static Label MakeWrappedLabel(string text, int height)
+    private static WrappedLabel MakeWrapped(string text, Font font, Color color)
     {
-        return new Label
+        return new WrappedLabel
         {
             Text = text,
-            AutoSize = false,
-            Height = height,
-            Dock = DockStyle.Fill,
-            TextAlign = ContentAlignment.TopLeft,
-            Margin = new Padding(0, 0, 0, 4),
+            Font = font,
+            ForeColor = color,
+            Dock = DockStyle.Top,
+            Margin = new Padding(0),
         };
     }
 
-    private static TableLayoutPanel MakeStack()
+    private static LayoutPanel MakeCardHeader(string title, Control right)
     {
-        var panel = new TableLayoutPanel
+        var row = new LayoutPanel
         {
             Dock = DockStyle.Top,
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            ColumnCount = 1,
-            RowCount = 0,
-            Padding = new Padding(1),
+            ColumnCount = 2,
+            RowCount = 1,
         };
-        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-        return panel;
-    }
-
-    private static void AddRow(TableLayoutPanel panel, Control control)
-    {
-        panel.RowCount++;
-        panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        panel.Controls.Add(control, 0, panel.RowCount - 1);
-    }
-
-    private static GroupBox MakeGroup(string title)
-    {
-        return new GroupBox
-        {
-            Text = title,
-            Dock = DockStyle.Top,
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            Padding = new Padding(8, 6, 8, 8),
-            Margin = new Padding(0, 0, 0, 8),
-        };
-    }
-
-    private static FlowLayoutPanel MakeButtonRow(params Control[] controls)
-    {
-        var row = new FlowLayoutPanel
-        {
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            Dock = DockStyle.Top,
-            WrapContents = false,
-            Margin = new Padding(0, 3, 0, 3),
-        };
-        foreach (var c in controls) row.Controls.Add(c);
+        row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        row.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        row.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        var label = MakeLabel(title, AppFonts.CardTitle, Theme.Text);
+        label.Anchor = AnchorStyles.Left;
+        label.Margin = new Padding(0, 0, 8, 0);
+        right.Anchor = AnchorStyles.Right;
+        right.Margin = new Padding(0);
+        row.Controls.Add(label, 0, 0);
+        row.Controls.Add(right, 1, 0);
         return row;
     }
 
-    private static Button MakeButton(string text, EventHandler onClick, int minHeight = 26)
+    private static PillButton MakeButton(string text, ButtonKind kind, IconKind icon, int width, int height = 38)
     {
-        var button = new Button
+        return new PillButton
         {
             Text = text,
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            MinimumSize = new Size(78, minHeight),
-            Padding = new Padding(6, 2, 6, 2),
-            Margin = new Padding(0, 0, 6, 0),
-            UseVisualStyleBackColor = true,
+            Kind = kind,
+            IconKind = icon,
+            Width = width,
+            Height = height,
+            Margin = new Padding(0, 0, 8, 0),
+            AccessibleName = text,
         };
-        button.Click += onClick;
-        return button;
+    }
+
+    private static TransparentFlow MakeButtonRow(params Control[] controls)
+    {
+        var row = new TransparentFlow { Dock = DockStyle.Top };
+        for (int i = 0; i < controls.Length; i++)
+        {
+            controls[i].Margin = new Padding(0, 0, i == controls.Length - 1 ? 0 : 8, 0);
+            row.Controls.Add(controls[i]);
+        }
+        return row;
+    }
+
+    private static void SetButtonText(PillButton button, string text)
+    {
+        if (button.Text != text) button.Text = text;
+        button.AccessibleName = text;
+    }
+
+    private static void SetPill(PillBadge badge, string text, BadgeTone tone, bool dot = true)
+    {
+        if (badge.SetBadge(text, tone, dot)) badge.Parent?.PerformLayout();
+    }
+
+    private static void SetTextSafe(Control control, string text)
+    {
+        if (!string.Equals(control.Text, text, StringComparison.Ordinal)) control.Text = text;
     }
 
     private void BuildUi()
     {
-        // Top bar.
-        var top = new TableLayoutPanel
-        {
-            Dock = DockStyle.Top,
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            ColumnCount = 4,
-            RowCount = 1,
-            Padding = new Padding(8, 6, 8, 4),
-        };
-        top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-        top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        // Sidebar.
+        _sidebar.Width = 208;
+        _navMain.Text = "一键加速";
+        _navMain.IconKind = IconKind.Bolt;
+        _navMain.AccessibleName = "一键加速";
+        _navMain.TabIndex = 0;
+        _navMain.Click += (_, _) => ShowPage(0, focus: true);
+        _navSettings.Text = "设置与更新";
+        _navSettings.IconKind = IconKind.Settings;
+        _navSettings.AccessibleName = "设置与更新";
+        _navSettings.TabIndex = 1;
+        _navSettings.Click += (_, _) => ShowPage(1, focus: true);
+        _sidebarFooter.SetInfo("v" + AppInfo.Version, "Windows · x64");
+        _sidebar.Configure(new Control[] { _navMain, _navSettings }, _sidebarFooter);
 
-        var titleLabel = new Label { Text = "GitHubGreen", Font = UiFont(FontStyle.Bold), AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 0, 6, 0) };
-        _versionLabel.AutoSize = true;
-        _versionLabel.ForeColor = SystemColors.GrayText;
-        _versionLabel.Anchor = AnchorStyles.Left;
-        _versionLabel.Margin = new Padding(0, 0, 10, 0);
-        var subtitleLabel = new Label { Text = "Windows · Hosts 加速", ForeColor = SystemColors.GrayText, AutoSize = true, Anchor = AnchorStyles.Left };
-        _topStatusLabel.AutoSize = true;
-        _topStatusLabel.Font = UiFont(FontStyle.Bold);
-        _topStatusLabel.Anchor = AnchorStyles.Right;
-        _topStatusLabel.Text = "● 未加速";
-
-        top.Controls.Add(titleLabel, 0, 0);
-        top.Controls.Add(_versionLabel, 1, 0);
-        top.Controls.Add(subtitleLabel, 2, 0);
-        top.Controls.Add(_topStatusLabel, 3, 0);
+        // Header.
+        _header.Dock = DockStyle.Top;
 
         // Main page.
-        var pageMain = new TabPage("一键加速") { UseVisualStyleBackColor = true, AutoScroll = true };
-        var mainStack = MakeStack();
-        mainStack.Dock = DockStyle.Top;
-        mainStack.Padding = new Padding(6);
+        var mainStack = new StackPanel
+        {
+            BackColor = Theme.Bg,
+            Dock = DockStyle.None,
+            AutoSize = true,
+        };
 
-        // Main one-click group.
-        var mainGroup = MakeGroup("Hosts 加速");
-        var mainContent = MakeStack();
+        var hero = new CardPanel { Padding = new Padding(22, 20, 22, 20) };
+        _modeBadge.SetBadge("HOSTS 模式", BadgeTone.Success, true);
+        _modeBadge.Anchor = AnchorStyles.Left;
         _statusHeadline.Text = "尚未开启 Hosts 加速";
-        _statusHeadline.Font = UiFont(FontStyle.Bold);
-        AddRow(mainContent, _statusHeadline);
-        AddRow(mainContent, MakeWrappedLabel("点击「一键加速」自动优选线路并写入系统 Hosts；仅替换 GitHubGreen 标记区块，修改前自动备份，不启动代理、不修改 Git。", 38));
+        _statusHeadline.Font = AppFonts.Headline;
+        _statusHeadline.ForeColor = Theme.Text;
+        _statusHeadline.BackColor = Color.Transparent;
+        _statusHeadline.AutoSize = true;
+        _statusHeadline.UseMnemonic = false;
+        _statusHeadline.Margin = new Padding(0);
+        _heroDesc.Text = "点击「一键加速」自动测速并写入系统 Hosts。";
+        _heroDesc.Font = AppFonts.Base;
+        _heroDesc.ForeColor = Theme.Text2;
+        _heroDesc.Dock = DockStyle.Top;
+        _heroDesc.Margin = new Padding(0);
 
         _btnToggle.Text = "一键加速";
-        _btnToggle.MinimumSize = new Size(132, 32);
-        _btnToggle.Padding = new Padding(12, 3, 12, 3);
-        _btnToggle.Font = UiFont(FontStyle.Bold);
+        _btnToggle.Kind = ButtonKind.Primary;
+        _btnToggle.IconKind = IconKind.Bolt;
+        _btnToggle.Width = 138;
+        _btnToggle.Height = 40;
+        _btnToggle.TabIndex = 2;
+        _btnToggle.AccessibleName = "一键加速";
         _btnToggle.Click += BtnToggle_Click;
         _btnSecondary.Text = "仅测速";
-        _btnSecondary.MinimumSize = new Size(96, 32);
-        _btnSecondary.Padding = new Padding(8, 3, 8, 3);
+        _btnSecondary.Kind = ButtonKind.Secondary;
+        _btnSecondary.IconKind = IconKind.Refresh;
+        _btnSecondary.Width = 112;
+        _btnSecondary.Height = 40;
+        _btnSecondary.TabIndex = 3;
+        _btnSecondary.AccessibleName = "仅测速";
         _btnSecondary.Click += BtnSecondary_Click;
-        AddRow(mainContent, MakeButtonRow(_btnToggle, _btnSecondary));
 
-        var metrics = new TableLayoutPanel
+        var metrics = new LayoutPanel
         {
             Dock = DockStyle.Top,
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
             ColumnCount = 3,
             RowCount = 1,
-            Margin = new Padding(0, 8, 0, 0),
         };
         metrics.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33f));
         metrics.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33f));
         metrics.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.34f));
-        metrics.Controls.Add(BuildMetric("可用线路", _heroOk, _heroFastest, "0 / 0", "最快 -- ms"), 0, 0);
-        metrics.Controls.Add(BuildMetric("Hosts 状态", _heroHosts, _heroHostsMeta, "未写入", "写入后浏览器生效"), 1, 0);
-        metrics.Controls.Add(BuildMetric("最近测速", _heroUpdated, null, "尚未测速", "一键加速会自动测速"), 2, 0);
-        AddRow(mainContent, metrics);
-        mainGroup.Controls.Add(mainContent);
-        AddRow(mainStack, mainGroup);
+        metrics.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _metricRoutes.Dock = DockStyle.Top;
+        _metricRoutes.Margin = new Padding(0, 0, 8, 0);
+        _metricRoutes.SetContent("可用线路", "0 / 0", "最快 -- ms");
+        _metricHosts.Dock = DockStyle.Top;
+        _metricHosts.Margin = new Padding(0, 0, 8, 0);
+        _metricHosts.SetContent("Hosts 状态", "未写入", "—");
+        _metricTime.Dock = DockStyle.Top;
+        _metricTime.Margin = new Padding(0);
+        _metricTime.SetContent("最近测速", "尚未测速", "耗时 --");
+        metrics.Controls.Add(_metricRoutes, 0, 0);
+        metrics.Controls.Add(_metricHosts, 1, 0);
+        metrics.Controls.Add(_metricTime, 2, 0);
 
-        // Hosts details group.
-        var hostsGroup = MakeGroup("Hosts 详情与备份");
-        var hostsContent = MakeStack();
-        _hostsStatusLabel.Text = "● 未写入";
-        _hostsStatusLabel.AutoSize = true;
-        _hostsStatusLabel.Font = UiFont(FontStyle.Bold);
-        _hostsStatusLabel.Margin = new Padding(0, 0, 10, 0);
-        _hostsBadgeLabel.AutoSize = true;
-        _hostsBadgeLabel.ForeColor = SystemColors.GrayText;
-        _hostsBadgeLabel.Text = "可选";
-        AddRow(hostsContent, MakeButtonRow(_hostsStatusLabel, _hostsBadgeLabel));
+        hero.AddRow(_modeBadge, 8);
+        hero.AddRow(_statusHeadline, 4);
+        hero.AddRow(_heroDesc, 12);
+        hero.AddRow(MakeButtonRow(_btnToggle, _btnSecondary), 14);
+        hero.AddLastRow(metrics);
+        mainStack.Add(hero, 12);
 
-        var pathRow = new TableLayoutPanel
-        {
-            Dock = DockStyle.Top,
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            ColumnCount = 2,
-            RowCount = 1,
-            Margin = new Padding(0, 4, 0, 4),
-        };
+        // Hosts card.
+        var hostsCard = new CardPanel();
+        _hostsBadge.SetBadge("未写入", BadgeTone.Neutral, true);
+        hostsCard.AddRow(MakeCardHeader("Hosts 详情与备份", _hostsBadge), 12);
+
+        var pathRow = new LayoutPanel { Dock = DockStyle.Top, ColumnCount = 2, RowCount = 1 };
         pathRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
         pathRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        _hostsPathBox.Dock = DockStyle.Fill;
-        _hostsPathBox.ReadOnly = true;
-        _hostsPathBox.Margin = new Padding(0, 2, 8, 0);
-        var copyPathButton = MakeButton("复制路径", BtnCopyHostsPath_Click);
-        pathRow.Controls.Add(_hostsPathBox, 0, 0);
+        pathRow.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _hostsPath.Dock = DockStyle.Fill;
+        _hostsPath.Height = 34;
+        _hostsPath.Margin = new Padding(0, 0, 8, 0);
+        _hostsPath.Box.AccessibleName = "Hosts 路径";
+        var copyPathButton = MakeButton("复制路径", ButtonKind.Ghost, IconKind.Copy, 104, 34);
+        copyPathButton.Margin = new Padding(0);
+        copyPathButton.TabIndex = 4;
+        copyPathButton.Click += BtnCopyHostsPath_Click;
+        pathRow.Controls.Add(_hostsPath, 0, 0);
         pathRow.Controls.Add(copyPathButton, 1, 0);
-        AddRow(hostsContent, pathRow);
+        hostsCard.AddRow(pathRow, 8);
 
-        _hostsBackupPanel.AutoSize = true;
-        _hostsBackupPanel.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-        _hostsBackupPanel.Dock = DockStyle.Top;
-        _hostsBackupPanel.WrapContents = false;
-        _hostsBackupPanel.Visible = false;
-        _hostsBackupPanel.Margin = new Padding(0, 4, 0, 4);
-        var backupLabel = new Label { Text = "恢复历史备份：", AutoSize = true, Margin = new Padding(0, 5, 5, 0) };
-        _hostsBackupCombo.DropDownStyle = ComboBoxStyle.DropDownList;
-        _hostsBackupCombo.DisplayMember = "Display";
-        _hostsBackupCombo.Width = 260;
-        _hostsBackupCombo.Margin = new Padding(0, 2, 6, 0);
+        _hostsMeta.Text = "写入后生效";
+        _hostsMeta.Font = AppFonts.Small;
+        _hostsMeta.ForeColor = Theme.Muted;
+        _hostsMeta.Dock = DockStyle.Top;
+        _hostsMeta.Margin = new Padding(0);
+        hostsCard.AddRow(_hostsMeta, 8);
+
+        _hostsBackupRow.Dock = DockStyle.Top;
+        _hostsBackupRow.ColumnCount = 3;
+        _hostsBackupRow.RowCount = 1;
+        _hostsBackupRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        _hostsBackupRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        _hostsBackupRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        _hostsBackupRow.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _hostsBackupRow.Visible = false;
+        var backupLabel = MakeLabel("恢复历史备份", AppFonts.Small, Theme.Muted);
+        backupLabel.Anchor = AnchorStyles.Left;
+        backupLabel.Margin = new Padding(0, 0, 8, 0);
+        _hostsBackupDrop.Width = 260;
+        _hostsBackupDrop.Height = 34;
+        _hostsBackupDrop.Anchor = AnchorStyles.Left;
+        _hostsBackupDrop.Margin = new Padding(0, 0, 8, 0);
+        _hostsBackupDrop.AccessibleName = "选择历史备份";
+        _hostsBackupDrop.TabIndex = 5;
         _btnHostsRestore.Text = "恢复";
-        _btnHostsRestore.AutoSize = true;
-        _btnHostsRestore.MinimumSize = new Size(64, 26);
-        _btnHostsRestore.Padding = new Padding(6, 2, 6, 2);
-        _btnHostsRestore.UseVisualStyleBackColor = true;
+        _btnHostsRestore.Kind = ButtonKind.Secondary;
+        _btnHostsRestore.IconKind = IconKind.None;
+        _btnHostsRestore.Width = 76;
+        _btnHostsRestore.Height = 34;
+        _btnHostsRestore.Margin = new Padding(0);
+        _btnHostsRestore.AccessibleName = "恢复 Hosts 备份";
+        _btnHostsRestore.TabIndex = 6;
         _btnHostsRestore.Click += BtnHostsRestore_Click;
-        _hostsBackupPanel.Controls.Add(backupLabel);
-        _hostsBackupPanel.Controls.Add(_hostsBackupCombo);
-        _hostsBackupPanel.Controls.Add(_btnHostsRestore);
-        AddRow(hostsContent, _hostsBackupPanel);
+        _hostsBackupRow.Controls.Add(backupLabel, 0, 0);
+        _hostsBackupRow.Controls.Add(_hostsBackupDrop, 1, 0);
+        _hostsBackupRow.Controls.Add(_btnHostsRestore, 2, 0);
+        hostsCard.AddRow(_hostsBackupRow, 10);
 
-        _hostsMetaLabel.Text = "当前未写入 Hosts；点击「一键加速」后生效。";
-        _hostsMetaLabel.ForeColor = SystemColors.GrayText;
-        _hostsMetaLabel.AutoSize = false;
-        _hostsMetaLabel.Height = 22;
-        _hostsMetaLabel.Dock = DockStyle.Fill;
-        _hostsMetaLabel.TextAlign = ContentAlignment.TopLeft;
-        _hostsMetaLabel.Margin = new Padding(0, 0, 0, 4);
-        AddRow(hostsContent, _hostsMetaLabel);
-        var hostsNote = MakeWrappedLabel("仅替换 # GitHubGreen Start/End 标记区块，外部内容逐字节保留；修改前自动备份（最多 30 份）。", 32);
-        hostsNote.ForeColor = SystemColors.GrayText;
-        AddRow(hostsContent, hostsNote);
-        hostsGroup.Controls.Add(hostsContent);
-        AddRow(mainStack, hostsGroup);
+        _hostsNote.Text = "仅替换 # GitHubGreen Start/End 标记区块；不启动代理、不修改 Git；修改前自动备份（最多 30 份）。";
+        _hostsNote.Font = AppFonts.Small;
+        _hostsNote.ForeColor = Theme.Faint;
+        _hostsNote.Dock = DockStyle.Top;
+        hostsCard.AddLastRow(_hostsNote);
+        mainStack.Add(hostsCard, 12);
 
-        // Routes group.
-        var routesGroup = MakeGroup("优选线路");
-        var routesContent = MakeStack();
-        _routesMetaLabel.Text = "尚未测速";
-        _routesMetaLabel.ForeColor = SystemColors.GrayText;
-        _routesMetaLabel.AutoSize = true;
-        _routesMetaLabel.Margin = new Padding(0, 0, 10, 0);
-        _routesBadgeLabel.Text = "未测速";
-        _routesBadgeLabel.ForeColor = SystemColors.GrayText;
-        _routesBadgeLabel.AutoSize = true;
-        AddRow(routesContent, MakeButtonRow(_routesMetaLabel, _routesBadgeLabel));
+        // Routes card.
+        var routesCard = new CardPanel();
+        _routesBadge.SetBadge("未测速", BadgeTone.Neutral, true);
+        routesCard.AddRow(MakeCardHeader("优选线路", _routesBadge), 10);
+        _routesList.Dock = DockStyle.Top;
+        _routesList.Height = 258;
+        _routesList.Margin = new Padding(0);
+        _routesList.TabIndex = 7;
+        routesCard.AddRow(_routesList, 10);
+        var routesHint = MakeWrapped("延迟为 TLS 握手耗时，结果经证书与 HTTPS 校验。", AppFonts.Small, Theme.Faint);
+        routesCard.AddLastRow(routesHint);
+        mainStack.Add(routesCard, 0);
 
-        _routesEmptyLabel.Text = "还没有测速结果，点击「一键加速」或「仅测速」。";
-        _routesEmptyLabel.ForeColor = SystemColors.GrayText;
-        _routesEmptyLabel.AutoSize = false;
-        _routesEmptyLabel.Height = 22;
-        _routesEmptyLabel.Dock = DockStyle.Fill;
-        _routesEmptyLabel.TextAlign = ContentAlignment.TopLeft;
-        _routesEmptyLabel.Margin = new Padding(0, 0, 0, 4);
-        AddRow(routesContent, _routesEmptyLabel);
-
-        _routesList.View = View.Details;
-        _routesList.FullRowSelect = true;
-        _routesList.GridLines = true;
-        _routesList.HideSelection = false;
-        _routesList.Height = 150;
-        _routesList.Dock = DockStyle.Fill;
-        _routesList.Columns.Add("域名", 170);
-        _routesList.Columns.Add("来源", 120);
-        _routesList.Columns.Add("IP", 110);
-        _routesList.Columns.Add("延迟", 75);
-        _routesList.Columns.Add("状态", 70);
-        AddRow(routesContent, _routesList);
-        routesGroup.Controls.Add(routesContent);
-        AddRow(mainStack, routesGroup);
-
-        pageMain.Controls.Add(mainStack);
+        _scrollMain.SetContent(mainStack);
 
         // Settings page.
-        var pageSettings = new TabPage("设置与更新") { UseVisualStyleBackColor = true, AutoScroll = true };
-        var settingsStack = MakeStack();
-        settingsStack.Padding = new Padding(6);
+        var settingsStack = new StackPanel
+        {
+            BackColor = Theme.Bg,
+            Dock = DockStyle.None,
+            AutoSize = true,
+        };
 
-        var updateGroup = MakeGroup("软件更新");
-        var updateContent = MakeStack();
-        _updateText.Text = $"通过 GitHub Release 提供 Windows 更新下载地址 · 当前版本 v{AppInfo.Version}";
-        _updateText.AutoSize = false;
-        _updateText.Height = 100;
-        _updateText.Dock = DockStyle.Fill;
-        _updateText.TextAlign = ContentAlignment.TopLeft;
-        _updateText.Margin = new Padding(0, 0, 0, 4);
-        AddRow(updateContent, _updateText);
+        var updateCard = new CardPanel();
+        _updateBadge.SetBadge("未检查", BadgeTone.Neutral, true);
+        updateCard.AddRow(MakeCardHeader("软件更新", _updateBadge), 10);
+        _updateText.Text = "从 GitHub Release 获取 Windows 更新包。";
+        _updateText.Font = AppFonts.Base;
+        _updateText.ForeColor = Theme.Text2;
+        _updateText.Dock = DockStyle.Top;
+        _updateText.Margin = new Padding(0);
+        updateCard.AddRow(_updateText, 10);
+
+        _updateProgressRow.Dock = DockStyle.Top;
+        _updateProgressRow.Visible = false;
+        _updateProgress.Dock = DockStyle.Top;
+        _updateProgress.Height = 8;
+        _updateProgress.Value = 0;
+        _updateProgressRow.Add(_updateProgress, 0);
+        _updateProgressLabel.Text = "正在下载…";
+        _updateProgressLabel.Font = AppFonts.Small;
+        _updateProgressLabel.ForeColor = Theme.Muted;
+        _updateProgressLabel.BackColor = Color.Transparent;
+        _updateProgressLabel.AutoSize = true;
+        _updateProgressLabel.UseMnemonic = false;
+        _updateProgressRow.Add(_updateProgressLabel, 0);
+        _updateProgressLabel.Margin = new Padding(0, 6, 0, 0);
+        updateCard.AddRow(_updateProgressRow, 8);
+
         _btnCheckUpdate.Text = "检查更新";
-        _btnCheckUpdate.AutoSize = true;
-        _btnCheckUpdate.MinimumSize = new Size(78, 26);
-        _btnCheckUpdate.Padding = new Padding(6, 2, 6, 2);
-        _btnCheckUpdate.UseVisualStyleBackColor = true;
+        _btnCheckUpdate.Kind = ButtonKind.Secondary;
+        _btnCheckUpdate.IconKind = IconKind.Refresh;
+        _btnCheckUpdate.Width = 112;
+        _btnCheckUpdate.Height = 38;
+        _btnCheckUpdate.AccessibleName = "检查更新";
+        _btnCheckUpdate.TabIndex = 2;
         _btnCheckUpdate.Click += BtnCheckUpdate_Click;
         _btnDownloadUpdate.Text = "下载到当前目录";
-        _btnDownloadUpdate.AutoSize = true;
-        _btnDownloadUpdate.MinimumSize = new Size(108, 26);
-        _btnDownloadUpdate.Padding = new Padding(6, 2, 6, 2);
-        _btnDownloadUpdate.UseVisualStyleBackColor = true;
+        _btnDownloadUpdate.Kind = ButtonKind.Primary;
+        _btnDownloadUpdate.IconKind = IconKind.Download;
+        _btnDownloadUpdate.Width = 156;
+        _btnDownloadUpdate.Height = 38;
         _btnDownloadUpdate.Visible = false;
+        _btnDownloadUpdate.AccessibleName = "下载到当前目录";
+        _btnDownloadUpdate.TabIndex = 3;
         _btnDownloadUpdate.Click += BtnDownloadUpdate_Click;
         _btnOpenDownload.Text = "打开下载页";
-        _btnOpenDownload.AutoSize = true;
-        _btnOpenDownload.MinimumSize = new Size(88, 26);
-        _btnOpenDownload.Padding = new Padding(6, 2, 6, 2);
-        _btnOpenDownload.UseVisualStyleBackColor = true;
+        _btnOpenDownload.Kind = ButtonKind.Ghost;
+        _btnOpenDownload.IconKind = IconKind.External;
+        _btnOpenDownload.Width = 120;
+        _btnOpenDownload.Height = 38;
         _btnOpenDownload.Visible = false;
+        _btnOpenDownload.AccessibleName = "打开下载页";
+        _btnOpenDownload.TabIndex = 4;
         _btnOpenDownload.Click += BtnOpenDownload_Click;
-        AddRow(updateContent, MakeButtonRow(_btnCheckUpdate, _btnDownloadUpdate, _btnOpenDownload));
-        updateGroup.Controls.Add(updateContent);
-        AddRow(settingsStack, updateGroup);
-
-        var dataGroup = MakeGroup("数据与程序");
-        var dataContent = MakeStack();
-        _settingsMetaLabel.AutoSize = true;
-        _settingsMetaLabel.Text = "Windows · amd64";
-        AddRow(dataContent, _settingsMetaLabel);
-        _portableBadgeLabel.AutoSize = true;
-        _portableBadgeLabel.Text = "绿色便携模式";
-        _portableBadgeLabel.ForeColor = SystemColors.GrayText;
-        AddRow(dataContent, _portableBadgeLabel);
-
-        var dataRow = new TableLayoutPanel
+        _updateButtonsRow.Dock = DockStyle.Top;
+        foreach (var btn in new[] { _btnCheckUpdate, _btnDownloadUpdate, _btnOpenDownload })
         {
-            Dock = DockStyle.Top,
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            ColumnCount = 2,
-            RowCount = 1,
-            Margin = new Padding(0, 6, 0, 0),
-        };
-        dataRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-        dataRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        _pathDataLabel.Text = "数据目录：";
-        _pathDataLabel.AutoSize = false;
-        _pathDataLabel.Height = 34;
-        _pathDataLabel.Dock = DockStyle.Fill;
-        _pathDataLabel.TextAlign = ContentAlignment.MiddleLeft;
-        var dataButtons = new FlowLayoutPanel
-        {
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            WrapContents = false,
-            Margin = new Padding(0),
-        };
-        var openDataButton = MakeButton("打开数据目录", BtnOpenData_Click);
-        openDataButton.MinimumSize = new Size(92, 26);
-        var quitButton = MakeButton("退出程序", BtnQuit_Click);
-        quitButton.MinimumSize = new Size(76, 26);
-        dataButtons.Controls.Add(openDataButton);
-        dataButtons.Controls.Add(quitButton);
-        dataRow.Controls.Add(_pathDataLabel, 0, 0);
-        dataRow.Controls.Add(dataButtons, 1, 0);
-        AddRow(dataContent, dataRow);
-        dataGroup.Controls.Add(dataContent);
-        AddRow(settingsStack, dataGroup);
+            btn.Margin = new Padding(0, 0, 8, 0);
+            _updateButtonsRow.Controls.Add(btn);
+        }
+        updateCard.AddRow(_updateButtonsRow, 10);
+        var updateNote = MakeWrapped("下载后不会自动解压或替换程序；解压并启动新版本 exe 即可。", AppFonts.Small, Theme.Faint);
+        updateCard.AddLastRow(updateNote);
+        settingsStack.Add(updateCard, 12);
 
-        pageSettings.Controls.Add(settingsStack);
+        var dataCard = new CardPanel();
+        _portableBadge.SetBadge("绿色便携", BadgeTone.Success, false);
+        dataCard.AddRow(MakeCardHeader("数据与程序", _portableBadge), 10);
+        var dataBody = new StackPanel { Dock = DockStyle.Top };
+        var dataLabel = MakeLabel("数据目录", AppFonts.Small, Theme.Muted);
+        dataBody.Add(dataLabel, 6);
+        _dataPath.Dock = DockStyle.Top;
+        _dataPath.Height = 34;
+        _dataPath.Box.AccessibleName = "数据目录";
+        dataBody.Add(_dataPath, 12);
+        _btnOpenData.Text = "打开数据目录";
+        _btnOpenData.Kind = ButtonKind.Ghost;
+        _btnOpenData.IconKind = IconKind.Folder;
+        _btnOpenData.Width = 136;
+        _btnOpenData.Height = 38;
+        _btnOpenData.AccessibleName = "打开数据目录";
+        _btnOpenData.TabIndex = 5;
+        _btnOpenData.Click += BtnOpenData_Click;
+        _btnQuit.Text = "退出程序";
+        _btnQuit.Kind = ButtonKind.Ghost;
+        _btnQuit.IconKind = IconKind.None;
+        _btnQuit.Width = 96;
+        _btnQuit.Height = 38;
+        _btnQuit.AccessibleName = "退出程序";
+        _btnQuit.TabIndex = 6;
+        _btnQuit.Click += BtnQuit_Click;
+        dataBody.Add(MakeButtonRow(_btnOpenData, _btnQuit), 0);
+        dataCard.AddLastRow(dataBody);
+        settingsStack.Add(dataCard, 0);
 
-        // Tabs.
-        var tabs = new TabControl { Dock = DockStyle.Fill };
-        tabs.TabPages.Add(pageMain);
-        tabs.TabPages.Add(pageSettings);
+        _scrollSettings.SetContent(settingsStack);
+
+        // Page host.
+        var pageHost = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Bg };
+        _scrollMain.Dock = DockStyle.Fill;
+        _scrollSettings.Dock = DockStyle.Fill;
+        pageHost.Controls.Add(_scrollMain);
+        pageHost.Controls.Add(_scrollSettings);
 
         // Status bar.
-        _statusStrip.Dock = DockStyle.Bottom;
-        _statusStrip.Font = Font;
-        _statusLabel.Text = "就绪";
-        _statusLabel.Spring = true;
-        _statusLabel.TextAlign = ContentAlignment.MiddleLeft;
-        _footerLabel.Text = $"GitHubGreen v{AppInfo.Version} · 仅修改 Hosts 标记区块 · 关闭窗口将退出程序";
-        _footerLabel.ForeColor = SystemColors.GrayText;
-        _statusStrip.Items.Add(_statusLabel);
-        _statusStrip.Items.Add(_footerLabel);
+        _statusBar.Dock = DockStyle.Bottom;
+        _statusBar.SetMessage("就绪", BadgeTone.Neutral);
+        _statusBar.SetFooter("关闭窗口即退出 · 不驻留托盘");
 
-        Controls.Add(tabs);
-        Controls.Add(top);
-        Controls.Add(_statusStrip);
+        // Right side.
+        var right = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Bg };
+        right.Controls.Add(pageHost);
+        right.Controls.Add(_header);
+        right.Controls.Add(_statusBar);
+
+        Controls.Add(right);
+        Controls.Add(_sidebar);
     }
 
-    private static Control BuildMetric(string title, Label valueLabel, Label? metaLabel, string valueText, string metaText)
+    private void ShowPage(int index, bool focus)
     {
-        var panel = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            ColumnCount = 1,
-            RowCount = 3,
-            Margin = new Padding(0, 0, 8, 0),
-        };
-        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-        var titleLabel = new Label { Text = title, ForeColor = SystemColors.GrayText, AutoSize = true, Margin = new Padding(0, 0, 0, 2) };
-        valueLabel.Text = valueText;
-        valueLabel.AutoSize = true;
-        valueLabel.Font = new Font(valueLabel.Font, FontStyle.Bold);
-        valueLabel.Margin = new Padding(0, 0, 0, 2);
-        panel.Controls.Add(titleLabel, 0, 0);
-        panel.Controls.Add(valueLabel, 0, 1);
-        if (metaLabel != null)
-        {
-            metaLabel.Text = metaText;
-            metaLabel.ForeColor = SystemColors.GrayText;
-            metaLabel.AutoSize = true;
-            metaLabel.Margin = new Padding(0);
-            panel.Controls.Add(metaLabel, 0, 2);
-        }
+        _currentPage = index;
+        _scrollMain.Visible = index == 0;
+        _scrollSettings.Visible = index == 1;
+        _navMain.Selected = index == 0;
+        _navSettings.Selected = index == 1;
+        if (index == 0)
+            _header.SetPage("一键加速", "优选线路并写入系统 Hosts");
         else
+            _header.SetPage("设置与更新", "软件更新与本地数据");
+        _scrollMain.RelayoutContent();
+        _scrollSettings.RelayoutContent();
+        if (focus)
         {
-            var meta = new Label { Text = metaText, ForeColor = SystemColors.GrayText, AutoSize = true, Margin = new Padding(0) };
-            panel.Controls.Add(meta, 0, 2);
+            if (index == 0) _btnToggle.Focus();
+            else _btnCheckUpdate.Focus();
         }
-        return panel;
     }
 
     // ------------------------------------------------------------------ refresh
@@ -573,6 +574,8 @@ public sealed class MainForm : Form
             RefreshRoutes(st);
             RefreshHostsBackups(st);
             RefreshLive();
+            _scrollMain.RelayoutContent();
+            _scrollSettings.RelayoutContent();
         }
         catch (Exception ex)
         {
@@ -582,11 +585,9 @@ public sealed class MainForm : Form
 
     private void RefreshSettingsMeta(AppState st)
     {
-        _versionLabel.Text = $"v{st.Version}";
-        _settingsMetaLabel.Text = $"{st.Platform.OS} · {st.Platform.Arch} · v{st.Version}";
-        _portableBadgeLabel.Text = st.Platform.Portable ? "绿色便携模式" : "用户目录模式";
-        _pathDataLabel.Text = "数据目录：" + st.Platform.DataDir;
-        _footerLabel.Text = $"GitHubGreen v{st.Version} · 仅修改 Hosts 标记区块 · 关闭窗口将退出程序";
+        _sidebarFooter.SetInfo("v" + st.Version, st.Platform.Arch == "amd64" ? "Windows · x64" : $"Windows · {st.Platform.Arch}");
+        SetPill(_portableBadge, st.Platform.Portable ? "绿色便携" : "用户目录", st.Platform.Portable ? BadgeTone.Success : BadgeTone.Neutral, false);
+        if (_dataPath.Box.Text != st.Platform.DataDir) _dataPath.Box.Text = st.Platform.DataDir;
     }
 
     private void RefreshRoutes(AppState st)
@@ -594,39 +595,22 @@ public sealed class MainForm : Form
         var scan = st.Scan;
         if (scan == null)
         {
-            _routesList.Items.Clear();
-            _routesEmptyLabel.Visible = true;
-            _routesMetaLabel.Text = "尚未测速";
-            _routesBadgeLabel.Text = "未测速";
-            _heroOk.Text = "0 / 0";
-            _heroFastest.Text = "最快 -- ms";
+            if (_lastScanAt == -1) return;
+            _routesList.SetResults(null);
+            SetPill(_routesBadge, "未测速", BadgeTone.Neutral, true);
+            _metricRoutes.SetContent("可用线路", "0 / 0", "最快 -- ms");
+            _metricTime.SetContent("最近测速", "尚未测速", "耗时 --");
             _lastScanAt = -1;
             return;
         }
         if (scan.At == _lastScanAt) return;
         _lastScanAt = scan.At;
         var ok = scan.Domains.Where(d => d.Ok).ToList();
-        _routesList.BeginUpdate();
-        try
-        {
-            _routesList.Items.Clear();
-            foreach (var d in scan.Domains)
-            {
-                var source = !string.IsNullOrWhiteSpace(d.Source) ? d.Source : (d.Ok ? "已验证" : d.Error);
-                var item = new ListViewItem(d.Domain);
-                item.SubItems.Add(source);
-                item.SubItems.Add(d.Ok ? d.Ip : "—");
-                item.SubItems.Add(d.Ok ? $"{d.LatencyMs} ms" : "失败");
-                item.SubItems.Add(d.Ok ? (d.TlsOnly ? "仅 TLS" : "可用") : "不可用");
-                _routesList.Items.Add(item);
-            }
-        }
-        finally { _routesList.EndUpdate(); }
-        _routesEmptyLabel.Visible = false;
-        _routesMetaLabel.Text = $"用时 {scan.DurationMs / 1000.0:0.0} 秒 · 更新于 {FormatLocalTime(scan.At)}";
-        _routesBadgeLabel.Text = $"{ok.Count} / {scan.Domains.Count} 可用";
-        _heroOk.Text = $"{ok.Count} / {scan.Domains.Count}";
-        _heroFastest.Text = ok.Count > 0 ? $"最快 {ok.Min(d => d.LatencyMs)} ms" : "最快 -- ms";
+        _routesList.SetResults(scan);
+        var tone = ok.Count == 0 ? BadgeTone.Danger : (ok.Count == scan.Domains.Count ? BadgeTone.Success : BadgeTone.Warn);
+        SetPill(_routesBadge, $"{ok.Count} / {scan.Domains.Count} 可用", tone, true);
+        _metricRoutes.SetContent("可用线路", $"{ok.Count} / {scan.Domains.Count}", ok.Count > 0 ? $"最快 {ok.Min(d => d.LatencyMs)} ms" : "无可用线路");
+        _metricTime.SetContent("最近测速", FormatClock(scan.At), $"{FormatDate(scan.At)} · 耗时 {scan.DurationMs / 1000.0:0.0} 秒");
     }
 
     private void RefreshHostsBackups(AppState st)
@@ -634,23 +618,19 @@ public sealed class MainForm : Form
         var sig = string.Join("|", st.Hosts.Backups.Select(b => $"{b.Name}:{b.ModTime}:{b.Size}"));
         if (sig == _lastBackupSignature) return;
         _lastBackupSignature = sig;
-        _hostsBackupCombo.BeginUpdate();
-        try
+        _backupVms.Clear();
+        var items = new List<DropdownItem>();
+        foreach (var b in st.Hosts.Backups)
         {
-            _backupVms.Clear();
-            _hostsBackupCombo.Items.Clear();
-            foreach (var b in st.Hosts.Backups)
-            {
-                var vm = new BackupVm { Name = b.Name, Display = $"{HostsService.FormatBackupName(b.Name)} · {FormatBytes(b.Size)}" };
-                _backupVms.Add(vm);
-                _hostsBackupCombo.Items.Add(vm);
-            }
+            var vm = new BackupVm { Name = b.Name, Display = $"{HostsService.FormatBackupName(b.Name)} · {FormatBytes(b.Size)}" };
+            _backupVms.Add(vm);
+            items.Add(new DropdownItem { Value = vm, Text = vm.Display });
         }
-        finally { _hostsBackupCombo.EndUpdate(); }
-        _hostsBackupPanel.Visible = _backupVms.Count > 0;
-        var match = _backupVms.FirstOrDefault(b => b.Name == _selectedBackup);
-        _hostsBackupCombo.SelectedItem = match ?? _backupVms.FirstOrDefault();
-        if (_hostsBackupCombo.SelectedItem is BackupVm chosen) _selectedBackup = chosen.Name;
+        var selected = _backupVms.FirstOrDefault(b => b.Name == _selectedBackup) ?? _backupVms.FirstOrDefault();
+        if (selected != null) _selectedBackup = selected.Name;
+        _hostsBackupDrop.SetItems(items, selected);
+        _hostsBackupRow.Visible = _backupVms.Count > 0;
+        _hostsBackupRow.Parent?.PerformLayout();
     }
 
     private void RefreshLive()
@@ -663,57 +643,54 @@ public sealed class MainForm : Form
         var applied = hosts.Applied;
         var busy = _busyLocal || st.Busy.Scanning || st.Busy.Accelerating;
 
-        // Top status.
+        if (applied)
+            _header.SetStatus("加速中", BadgeTone.Success, true);
+        else if (busy)
+            _header.SetStatus(st.Busy.Scanning ? "正在测速…" : "正在加速…", BadgeTone.Warn, true);
+        else
+            _header.SetStatus("未加速", BadgeTone.Neutral, true);
+
         if (applied)
         {
-            _topStatusLabel.Text = "● 加速中";
-            _topStatusLabel.ForeColor = Color.SeaGreen;
-        }
-        else if (busy)
-        {
-            _topStatusLabel.Text = st.Busy.Scanning ? "● 测速中…" : "● 加速中…";
-            _topStatusLabel.ForeColor = Color.DarkGoldenrod;
+            _btnToggle.Kind = ButtonKind.Danger;
+            _btnToggle.IconKind = IconKind.Stop;
+            SetButtonText(_btnToggle, "停止加速");
         }
         else
         {
-            _topStatusLabel.Text = "● 未加速";
-            _topStatusLabel.ForeColor = SystemColors.GrayText;
+            _btnToggle.Kind = ButtonKind.Primary;
+            _btnToggle.IconKind = IconKind.Bolt;
+            SetButtonText(_btnToggle, st.Busy.Accelerating ? "正在加速…" : "一键加速");
         }
-
-        // Primary one-click toggle and secondary action.
-        _btnToggle.Text = applied ? "停止加速" : (st.Busy.Accelerating ? "正在加速…" : "一键加速");
         _btnToggle.Enabled = !busy;
-        _btnSecondary.Text = st.Busy.Scanning ? "正在测速…" : (applied ? "更新 Hosts" : "仅测速");
+        _btnSecondary.Kind = ButtonKind.Secondary;
+        _btnSecondary.IconKind = IconKind.Refresh;
+        SetButtonText(_btnSecondary, st.Busy.Scanning ? "正在测速…" : (applied ? "更新 Hosts" : "仅测速"));
         _btnSecondary.Enabled = !busy;
-        _statusHeadline.Text = applied
-            ? "Hosts 加速已开启"
-            : (st.Busy.Scanning || st.Busy.Accelerating ? "正在准备 Hosts 加速…" : "尚未开启 Hosts 加速");
-        _heroHosts.Text = applied ? "已生效" : "未写入";
-        _heroHostsMeta.Text = applied ? $"{hosts.Entries} 条记录" : "写入后浏览器生效";
-        _heroUpdated.Text = st.Scan != null ? FormatLocalTime(st.Scan.At) : "尚未测速";
-        _heroDesc.Text = applied
-            ? $"已写入 {hosts.Entries} 条优选 IP，浏览器与系统应用直接生效。点击「停止加速」可移除标记区块；点击「更新 Hosts」会重新测速并写入。"
-            : "点击「一键加速」自动优选线路并写入系统 Hosts；仅替换 GitHubGreen 标记区块，修改前自动备份，不启动代理、不修改 Git。";
 
-        // Hosts details and backup.
-        _hostsPathBox.Text = hosts.Path;
+        bool working = st.Busy.Scanning || st.Busy.Accelerating;
+        SetTextSafe(_statusHeadline, working
+            ? (st.Busy.Accelerating ? "正在加速 Hosts…" : "正在测速…")
+            : (applied ? "Hosts 加速已开启" : "尚未开启 Hosts 加速"));
+        SetTextSafe(_heroDesc, working
+            ? "正在测速并优选线路，请稍候…"
+            : applied
+                ? "已写入系统 Hosts，浏览器与系统应用直接生效。"
+                : "点击「一键加速」自动测速并写入系统 Hosts。");
+        _metricHosts.SetContent("Hosts 状态", applied ? "已生效" : "未写入", applied ? $"{hosts.Entries} 条记录" : "—", applied ? Theme.Accent3 : Theme.Text);
+
+        SetTextSafe(_hostsPath.Box, hosts.Path);
         _btnHostsRestore.Enabled = !busy;
         if (applied)
         {
-            _hostsStatusLabel.Text = "● 已写入 Hosts";
-            _hostsStatusLabel.ForeColor = Color.SeaGreen;
-            _hostsBadgeLabel.Text = $"{hosts.Entries} 条";
+            SetPill(_hostsBadge, "已写入", BadgeTone.Success, true);
             var when = hosts.AppliedAt > 0 ? FormatLocalTime(hosts.AppliedAt) : "未知时间";
-            _hostsMetaLabel.Text = $"{hosts.Entries} 条记录 · 更新于 {when}{(hosts.NeedsElevation ? " · 写入需管理员授权" : "")}";
+            if (_hostsMeta.Text != "更新于 " + when) _hostsMeta.Text = "更新于 " + when;
         }
         else
         {
-            _hostsStatusLabel.Text = "● 未写入";
-            _hostsStatusLabel.ForeColor = SystemColors.GrayText;
-            _hostsBadgeLabel.Text = "可选";
-            _hostsMetaLabel.Text = hosts.NeedsElevation
-                ? "当前非管理员权限；写入时会弹出 UAC 授权，仅改标记区块并自动备份。"
-                : "当前未写入 Hosts；点击「一键加速」后生效。";
+            SetPill(_hostsBadge, "未写入", BadgeTone.Neutral, true);
+            SetTextSafe(_hostsMeta, hosts.NeedsElevation ? "写入时需要管理员授权（UAC）" : "写入后生效");
         }
 
         RefreshUpdateControls(st, busy);
@@ -722,50 +699,79 @@ public sealed class MainForm : Form
     private void RefreshUpdateControls(AppState st, bool busy)
     {
         var u = st.Update;
-        var openVisible = false;
-        var downloadVisible = false;
-        var checkEnabled = !_updateBusy && !busy && u.State != "checking";
+        var url = UpdateService.GetDownloadUrl(u) ?? "";
+        var hasUrl = u.State == "available" && !string.IsNullOrEmpty(url);
         string text;
+        string badgeText;
+        BadgeTone badgeTone;
         switch (u.State)
         {
             case "checking":
-                text = $"正在检查更新… 当前版本 v{u.CurrentVersion}";
+                text = "正在检查更新…";
+                badgeText = "检查中…";
+                badgeTone = BadgeTone.Info;
                 break;
             case "available":
-                var url = UpdateService.GetDownloadUrl(u) ?? "";
-                text = $"发现新版本 v{u.LatestVersion}（当前 v{u.CurrentVersion}）{(!string.IsNullOrEmpty(u.Notes) ? " · " + FirstLine(u.Notes) : "")}";
-                if (!string.IsNullOrEmpty(url))
+                var lines = new List<string> { $"发现新版本 v{u.LatestVersion}" };
+                if (!string.IsNullOrWhiteSpace(u.Notes)) lines.Add(FirstLine(u.Notes));
+                if (hasUrl)
                 {
-                    text += $"\n下载地址：{url}\n可直接下载到当前目录，或打开下载页后手动下载；解压后启动带版本号的新 exe 即可，旧版本可继续保留。";
-                    openVisible = true;
-                    downloadVisible = true;
+                    lines.Add("下载地址：" + url);
+                    if (!string.IsNullOrEmpty(u.DownloadedPath)) lines.Add("已下载到：" + u.DownloadedPath);
                 }
                 else
                 {
-                    text += "\n未找到可用的下载地址，请打开 Release 页面手动下载。";
+                    lines.Add("未找到可用的下载地址，请打开 Release 页面手动下载。");
                 }
-                if (!string.IsNullOrEmpty(u.DownloadedPath))
-                    text += $"\n已下载到：{u.DownloadedPath}";
+                text = string.Join("\n", lines);
+                badgeText = $"可更新 v{u.LatestVersion}";
+                badgeTone = BadgeTone.Success;
                 break;
             case "upToDate":
-                text = $"当前已是最新版本 v{u.CurrentVersion}。";
+                text = $"当前版本 v{u.CurrentVersion} 已是最新。";
+                badgeText = "已是最新";
+                badgeTone = BadgeTone.Success;
                 break;
             case "error":
                 text = string.IsNullOrWhiteSpace(u.Error) ? "检查更新失败，请稍后重试。" : u.Error;
+                badgeText = "检查失败";
+                badgeTone = BadgeTone.Danger;
                 break;
             default:
-                text = $"通过 GitHub Release 提供 Windows 更新下载地址 · 当前版本 v{u.CurrentVersion}";
+                text = "从 GitHub Release 获取 Windows 更新包。";
+                badgeText = "未检查";
+                badgeTone = BadgeTone.Neutral;
                 break;
         }
-        if (_updateBusy && u.State != "checking") checkEnabled = false;
-        _updateText.Text = text;
-        _btnCheckUpdate.Visible = true;
+
+        SetPill(_updateBadge, badgeText, badgeTone, true);
+        if (_updateText.Text != text) _updateText.Text = text;
+
+        var checkEnabled = !_updateBusy && !busy && u.State != "checking";
+        if (!_btnCheckUpdate.Visible) _btnCheckUpdate.Visible = true;
         _btnCheckUpdate.Enabled = checkEnabled;
-        _btnDownloadUpdate.Visible = downloadVisible;
-        _btnDownloadUpdate.Enabled = !busy && !_updateBusy;
-        _btnDownloadUpdate.Text = _downloading ? "正在下载…" : "下载到当前目录";
-        _btnOpenDownload.Visible = openVisible;
-        _btnOpenDownload.Enabled = !busy && !_updateBusy;
+        bool buttonsChanged = false;
+        if (_btnDownloadUpdate.Visible != hasUrl) { _btnDownloadUpdate.Visible = hasUrl; buttonsChanged = true; }
+        _btnDownloadUpdate.Enabled = hasUrl && !busy && !_updateBusy;
+        SetButtonText(_btnDownloadUpdate, _downloading ? "正在下载…" : "下载到当前目录");
+        if (_btnOpenDownload.Visible != hasUrl) { _btnOpenDownload.Visible = hasUrl; buttonsChanged = true; }
+        _btnOpenDownload.Enabled = hasUrl && !busy && !_updateBusy;
+        if (buttonsChanged) _updateButtonsRow.PerformLayout();
+
+        if (_updateProgressRow.Visible != _downloading)
+        {
+            _updateProgressRow.Visible = _downloading;
+            _updateProgressRow.Parent?.PerformLayout();
+        }
+        if (_downloading)
+        {
+            int pct = _downloadTotal > 0 ? (int)Math.Min(100, _downloadDone * 100 / _downloadTotal) : 0;
+            _updateProgress.Indeterminate = _downloadTotal <= 0;
+            _updateProgress.Value = pct;
+            _updateProgressLabel.Text = _downloadTotal > 0
+                ? $"{pct}% · {FormatBytes(_downloadDone)} / {FormatBytes(_downloadTotal)}"
+                : $"已下载 {FormatBytes(_downloadDone)}";
+        }
     }
 
     // ------------------------------------------------------------------ async helpers
@@ -828,9 +834,9 @@ public sealed class MainForm : Form
 
     private async void BtnHostsRestore_Click(object? sender, EventArgs e)
     {
-        if (_hostsBackupCombo.SelectedItem is not BackupVm backup)
+        if (_hostsBackupDrop.SelectedValue is not BackupVm backup)
         {
-            ShowNotice("未选择备份", "请先在下拉框中选择要恢复的备份。", "warn");
+            ShowNotice("未选择备份", "请先选择要恢复的备份。", "warn");
             return;
         }
         await RunActionAsync(() => _core.HostsRestoreAsync(backup.Name), "恢复 Hosts 失败");
@@ -864,7 +870,7 @@ public sealed class MainForm : Form
             var ok = await _core.CheckUpdateAsync();
             var u = _core.State.Update;
             if (!ok) ShowNotice("检查更新失败", u.Error, "error");
-            else if (u.HasUpdate) ShowNotice("发现新版本", $"v{u.LatestVersion} 已发布，可点击「下载到当前目录」或「打开下载页」。", "success");
+            else if (u.HasUpdate) ShowNotice("发现新版本", $"v{u.LatestVersion} 已发布。", "success");
             else ShowNotice("已是最新版本", $"当前版本 v{u.CurrentVersion}", "success");
         }
         catch (Exception ex)
@@ -883,12 +889,27 @@ public sealed class MainForm : Form
         if (_updateBusy) return;
         _updateBusy = true;
         _downloading = true;
+        _downloadDone = 0;
+        _downloadTotal = 0;
         RefreshLive();
-        ShowNotice("开始下载更新", "正在将更新包下载到当前目录…", "info");
+        ShowNotice("开始下载更新", "正在下载到当前目录…", "info");
         try
         {
-            var path = await _core.DownloadUpdateAsync();
-            ShowNotice("下载完成", $"已保存到 {path}；解压后启动带版本号的新 exe 即可。", "success");
+            var path = await _core.DownloadUpdateAsync((done, total) =>
+            {
+                if (IsDisposed) return;
+                try
+                {
+                    BeginInvoke(new Action(() =>
+                    {
+                        _downloadDone = done;
+                        _downloadTotal = total;
+                        RefreshLive();
+                    }));
+                }
+                catch { }
+            });
+            ShowNotice("下载完成", $"已保存到 {path}", "success");
         }
         catch (Exception ex)
         {
@@ -907,13 +928,13 @@ public sealed class MainForm : Form
         var url = UpdateService.GetDownloadUrl(_core.State.Update);
         if (string.IsNullOrEmpty(url))
         {
-            ShowNotice("没有下载地址", "请先点击「检查更新」获取最新版本下载地址。", "error");
+            ShowNotice("没有下载地址", "请先检查更新。", "error");
             return;
         }
         try
         {
             Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
-            ShowNotice("已打开下载页面", "请在浏览器中手动下载并解压覆盖当前程序，然后重启 GitHubGreen。", "success");
+            ShowNotice("已打开下载页面", "请在浏览器中手动下载。", "success");
         }
         catch (Exception ex)
         {
@@ -938,6 +959,18 @@ public sealed class MainForm : Form
     private static string FormatLocalTime(long unixMs)
     {
         try { return DateTimeOffset.FromUnixTimeMilliseconds(unixMs).ToLocalTime().ToString("MM-dd HH:mm:ss"); }
+        catch { return "—"; }
+    }
+
+    private static string FormatClock(long unixMs)
+    {
+        try { return DateTimeOffset.FromUnixTimeMilliseconds(unixMs).ToLocalTime().ToString("HH:mm:ss"); }
+        catch { return "—"; }
+    }
+
+    private static string FormatDate(long unixMs)
+    {
+        try { return DateTimeOffset.FromUnixTimeMilliseconds(unixMs).ToLocalTime().ToString("MM-dd"); }
         catch { return "—"; }
     }
 

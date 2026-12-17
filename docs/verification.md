@@ -1,8 +1,19 @@
-# 验证记录（2.5.3）
+# 验证记录（2.6.0）
 
-环境：Debian 12 容器（x86_64），.NET SDK `8.0.404`，JDK 21（`/opt/java`），Android SDK platform 36 / build-tools 35.0.0，Android 16 (API 36) x86_64 模拟器（`emulator-5554`），Node.js 22，git 2.39.5。当前容器没有 Windows 桌面会话，Windows WPF 客户端由 GitHub Actions `windows-latest` 真实 Windows Runner 编译并运行 `net8.0` + `net48` 单元测试；本机执行跨平台编译与发布。
+环境：Debian 12 容器（x86_64），.NET SDK `8.0.404`，JDK 21（`/opt/java`），Android SDK platform 36 / build-tools 35.0.0，Android 16 (API 36) x86_64 模拟器（`emulator-5554`），Node.js 22，git 2.39.5。当前容器没有 Windows 桌面会话，Windows WinForms 客户端由 GitHub Actions `windows-latest` 真实 Windows Runner 编译并运行 `net8.0` + `net48` 单元测试；本机执行跨平台编译与发布。
 
-## 0. Windows 更新包根目录平铺（2.5.3）
+## 0. Windows 界面重设计（2.6.0）
+
+- **设计方向**：依据 `ui-ux-pro-max` 的桌面工具指引（清晰层级、键盘可达、可见焦点、状态卡片、减少噪音），沿用 Android 端深绿色视觉语言（`#06100C` 背景、`#34D399` 强调色），以左侧导航 + 右侧卡片替代 WinForms 默认 `TabControl`/`GroupBox`。
+- **自绘控件**：新增 `Theme.cs` 与 `Controls.cs`：圆角/渐变卡片 `CardPanel`、自定义滚动宿主 `ScrollHost`、主/次/幽灵/危险按钮 `PillButton`、侧边栏导航 `NavButton`、状态徽章 `PillBadge`、指标块 `MetricTile`、自动换行标签 `WrappedLabel`、深色下拉 `ThemedDropDown`、带延迟条与状态徽章的线路列表 `RouteListView`、进度条 `SlimProgress`、状态栏 `StatusBar`、页头 `PageHeader` 与侧边栏；图标全部用 GDI+ 矢量绘制，不引入第三方 DLL。
+- **交互与可访问性**：按钮/导航/下拉/列表支持悬停、按下、禁用与键盘焦点虚线框；Tab 顺序覆盖导航、主操作、复制路径、备份选择/恢复、线路列表（方向键/PageUp/PageDown/Home/End 滚动）与设置页按钮；下拉支持 Space/Enter/方向键；状态徽章不只依赖颜色（同时显示文字与圆点）。
+- **文案精简**：页头、卡片、指标、侧边栏与状态栏去掉重复的状态/版本/模式/操作说明，安全边界说明只保留在 Hosts 卡片，退出说明只保留在底部状态栏，设计语言说明集中在页头/卡片标题；更新下载增加进度条与百分比/字节进度。
+- **布局适配**：默认窗口 940×720、最小 800×600；文本使用 `Microsoft YaHei UI`（回退 `Segoe UI`），路径/延迟使用 `Consolas`（回退 `Cascadia Mono`），自定义绘制按 `DeviceDpi` 缩放；长内容在右侧内容区用自绘细滚动条滚动。
+- **本地测试**：`./scripts/test.sh` 通过（`net8.0` 16 项测试 + `net48` WinForms 编译 0 警告 0 错误 + Android JS 语法检查）。
+- **Windows 打包**：`SKIP_ANDROID=1 ./scripts/build.sh` 生成 `dist/GitHubGreen-2.6.0-windows-amd64/GitHubGreen-2.6.0.exe`（202,752 bytes）与 `dist/GitHubGreen-2.6.0-windows-amd64.zip`（124,302 bytes，SHA-256 `6ca87168e0bfebdb4e527e7de79551e633146b4fed1491b159517fe1b7136404`），zip 根目录平铺；`使用说明.txt` 已同步左侧导航与深绿色自绘主题说明。
+- **未在本容器执行**：真实 Windows 下字体渲染、自绘控件视觉、DPI 缩放、下拉菜单与 UAC 写入交互需在 Windows 上人工确认（当前仅完成跨平台编译、单元测试与打包检查）。
+
+## 1. Windows 更新包根目录平铺（2.5.3）
 
 - **zip 结构**：`scripts/build-windows.sh` 直接以发布目录 `OUT` 为根打包（`zip -qr ... *`，Python 分支使用相对 `OUT` 的路径），不再包含 `GitHubGreen-<版本>-windows-amd64/` 顶层文件夹；zip 根目录直接为 `GitHubGreen-2.5.3.exe`、`GitHubGreen-2.5.3.exe.config`、`README.md`、`LICENSE`、`VERSION`、`使用说明.txt`。
 - **同级并存**：用户将 zip 解压到程序所在目录时，新版本 `GitHubGreen-2.5.3.exe` 直接落在旧版本 exe 同级目录，可自行选择启动哪个版本；不自动解压、不替换旧 exe、不重启。
