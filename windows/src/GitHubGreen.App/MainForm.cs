@@ -1013,7 +1013,8 @@ public sealed class MainForm : Form
         bool navToSettings = _scrollSettings.Visible && !_scrollMain.Visible;
         Line($"NavSettings click -> ScrollSettings.Visible={_scrollSettings.Visible} ScrollMain.Visible={_scrollMain.Visible} ok={navToSettings}");
         Line($"Settings content bounds: {( _scrollSettings.Controls.Count > 0 ? _scrollSettings.Controls[0].Bounds.ToString() : "none")}");
-        Line($"Settings screenshot saved={(string.IsNullOrEmpty(shotPath) ? false : SaveShot(shotPath.Replace(".png", "-settings.png")))}");
+        var settingsShot = string.IsNullOrEmpty(shotPath) ? null : shotPath!.Replace(".png", "-settings.png");
+        Line($"Settings screenshot saved={SaveShot(settingsShot)}");
         _navMain.PerformClick();
         Application.DoEvents();
         bool navToMain = _scrollMain.Visible && !_scrollSettings.Visible;
