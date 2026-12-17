@@ -150,7 +150,7 @@ internal static class Program
                         try { form.Close(); } catch { }
                     }
                 };
-                form.Load += (_, _) => timer.Start();
+                timer.Start();
             };
             Application.Run(form);
             try { core.CleanupOnShutdown(); } catch { }
