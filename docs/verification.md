@@ -1,8 +1,18 @@
-# 验证记录（2.4.0）
+# 验证记录（2.5.0）
 
 环境：Debian 12 容器（x86_64），.NET SDK `8.0.404`，JDK 21（`/opt/java`），Android SDK platform 36 / build-tools 35.0.0，Android 16 (API 36) x86_64 模拟器（`emulator-5554`），Node.js 22，git 2.39.5。当前容器没有 Windows 桌面会话，Windows WPF 客户端由 GitHub Actions `windows-latest` 真实 Windows Runner 编译并运行 `net8.0` + `net48` 单元测试；本机执行跨平台编译与发布。
 
-## 0. Windows 客户端迁移 WinForms 并移除托盘（2.4.0）
+## 0. Windows 更新直接下载与版本化 exe（2.5.0）
+
+- **直接下载到当前目录**：`UpdateService.DownloadAsync` 使用 `NetUtil.CreateFor(null, ...)` 从 Release 资产 URL 流式读取 zip 到当前 exe 所在目录（先写 `<name>.part`，完成后 `Compat.MoveReplace` 落盘，失败清理 `.part`），支持进度回调并校验 HTTP 200；`UpdateInfo.DownloadedPath` 记录已下载路径并在界面显示；不自动解压、替换或重启。
+- **更新界面**：WinForms「设置与更新」组在存在可用更新时同时显示「下载到当前目录」与「打开下载页」按钮，下载中按钮显示「正在下载…」并禁用重复操作，完成状态栏提示保存路径。
+- **版本化 exe**：`scripts/build-windows.sh` 发布后把 `GitHubGreen.exe` 与 `GitHubGreen.exe.config` 重命名为 `GitHubGreen-<版本>.exe` / `GitHubGreen-<版本>.exe.config`；`scripts/build.sh` 产物列表同步；zip 内为版本化 exe，解压后可与旧版本并存由用户自行选择启动。
+- **单实例按版本隔离**：`Program.cs` 的 Mutex 与激活事件名附加 `AppInfo.Version`，同版本重复启动仍唤起已有窗口，不同版本 exe 可同时运行。
+- **本地测试**：`./scripts/test.sh` 通过（`net8.0` 16 项测试，新增 `UpdateService_DownloadsZipToCurrentDirectory` 覆盖下载目录、字节内容、进度回调、`.part` 清理与无可用更新报错；`net48` WinForms 编译 + Android JS 语法检查）。
+- **Windows 打包**：`SKIP_ANDROID=1 ./scripts/build.sh` 生成 `dist/GitHubGreen-2.5.0-windows-amd64/GitHubGreen-2.5.0.exe`（162,816 bytes）与 `dist/GitHubGreen-2.5.0-windows-amd64.zip`（约 106 KB，SHA-256 `0d767ec68b6a904bab468cf4d7619edae69ba663149a2fab97d142d3ae060430`）；zip 内包含 `GitHubGreen-2.5.0.exe` 与 `GitHubGreen-2.5.0.exe.config`。
+- **未在本容器执行**：真实 Windows WinForms 界面点击、直接下载保存目录与 UAC Hosts 写入需在 Windows 上人工验证；本机已通过 Core 单元测试、WinForms 跨平台编译和打包检查。
+
+## 1. Windows 客户端迁移 WinForms 并移除托盘（2.4.0）
 
 - **技术栈迁移**：删除 WPF 的 `App.xaml`/`App.xaml.cs`/`MainWindow.xaml`/`MainWindow.xaml.cs` 与 `TrayController.cs`，新增 `Program.cs` 与 `MainForm.cs`；`GitHubGreen.App.csproj` 改为 `UseWindowsForms=true` + `StartupObject=GitHubGreen.App.Program`，保留 Core 源码链接、单文件发布与 `--apply-hosts` UAC 辅助模式。
 - **界面与交互**：MainForm 使用 WinForms 默认控件（TabControl、GroupBox、Label、Button、TextBox、ComboBox、ListView、StatusStrip），保持「一键加速 / 设置与更新」两页与主按钮一键切换逻辑；Hosts 详情/备份与优选线路在「一键加速」页内分组展示，恢复备份 ComboBox 使用 `DropDownList`；提示改用底部状态栏。

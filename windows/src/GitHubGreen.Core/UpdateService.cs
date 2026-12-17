@@ -5,10 +5,12 @@ namespace GitHubGreen.Core;
 
 public sealed class UpdateService
 {
+    private readonly Func<string> _getDownloadDir;
     private readonly Action<Action<UpdateInfo>> _mutate;
 
-    public UpdateService(Action<Action<UpdateInfo>> mutate)
+    public UpdateService(Func<string> getDownloadDir, Action<Action<UpdateInfo>> mutate)
     {
+        _getDownloadDir = getDownloadDir;
         _mutate = mutate;
     }
 
@@ -53,7 +55,7 @@ public sealed class UpdateService
         _mutate(u =>
         {
             u.CurrentVersion = current; u.HasUpdate = false; u.LatestVersion = ""; u.ReleaseUrl = "";
-            u.Notes = ""; u.AssetName = ""; u.AssetUrl = ""; u.State = "checking"; u.Error = "";
+            u.Notes = ""; u.AssetName = ""; u.AssetUrl = ""; u.DownloadedPath = ""; u.State = "checking"; u.Error = "";
         });
         try
         {
@@ -82,7 +84,7 @@ public sealed class UpdateService
             {
                 u.CurrentVersion = current; u.LatestVersion = tag; u.HasUpdate = has; u.ReleaseUrl = html; u.Notes = notes;
                 u.AssetName = has ? FileNameFromUrl(assetUrl!) : ""; u.AssetUrl = has ? assetUrl! : "";
-                u.State = state; u.CheckedAt = TimeUtil.NowMs(); u.Error = err;
+                u.DownloadedPath = ""; u.State = state; u.CheckedAt = TimeUtil.NowMs(); u.Error = err;
             });
             if (state == "error") throw new InvalidOperationException(err);
         }
@@ -91,6 +93,56 @@ public sealed class UpdateService
             var msg = "检查更新失败: " + NetUtil.ShortError(ex);
             _mutate(u => { u.State = "error"; u.Error = msg; u.CheckedAt = TimeUtil.NowMs(); });
             throw new InvalidOperationException(msg, ex);
+        }
+    }
+
+    public async Task<string> DownloadAsync(UpdateInfo info, Action<long, long>? progress = null, CancellationToken ct = default)
+    {
+        if (info is null) throw new ArgumentNullException(nameof(info));
+        if (!info.HasUpdate || !IsHttpUrl(info.AssetUrl))
+            throw new InvalidOperationException("当前没有可下载的更新包，请先检查更新");
+        var dir = _getDownloadDir();
+        if (string.IsNullOrWhiteSpace(dir)) throw new InvalidOperationException("无法确定下载目录");
+        Directory.CreateDirectory(dir);
+        var name = Path.GetFileName(string.IsNullOrWhiteSpace(info.AssetName) ? FileNameFromUrl(info.AssetUrl) : info.AssetName);
+        if (string.IsNullOrWhiteSpace(name)) throw new InvalidOperationException("无法确定更新包文件名");
+        var target = Path.Combine(dir, name);
+        var part = target + ".part";
+        try
+        {
+            _mutate(u => u.DownloadedPath = "");
+            using var client = NetUtil.CreateFor(null, Timeout.InfiniteTimeSpan);
+            using var resp = await client.GetAsync(info.AssetUrl, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+            if (resp.StatusCode != System.Net.HttpStatusCode.OK) throw new HttpRequestException($"HTTP {(int)resp.StatusCode}");
+            var total = resp.Content.Headers.ContentLength ?? 0;
+            using (var input = await resp.Content.ReadAsStreamAsync().ConfigureAwait(false))
+            using (var output = new FileStream(part, FileMode.Create, FileAccess.Write, FileShare.None, 64 * 1024, true))
+            {
+                var buffer = new byte[64 * 1024];
+                long done = 0;
+                int lastPct = -1;
+                while (true)
+                {
+                    var n = await input.ReadAsync(buffer, 0, buffer.Length, ct).ConfigureAwait(false);
+                    if (n <= 0) break;
+                    await output.WriteAsync(buffer, 0, n, ct).ConfigureAwait(false);
+                    done += n;
+                    var pct = total > 0 ? (int)Math.Min(100, done * 100 / total) : -1;
+                    if (pct != lastPct)
+                    {
+                        lastPct = pct;
+                        progress?.Invoke(done, total);
+                    }
+                }
+            }
+            Compat.MoveReplace(part, target);
+            _mutate(u => u.DownloadedPath = target);
+            return target;
+        }
+        catch
+        {
+            try { if (File.Exists(part)) File.Delete(part); } catch { }
+            throw;
         }
     }
 }

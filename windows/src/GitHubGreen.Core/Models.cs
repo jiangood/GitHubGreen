@@ -59,6 +59,7 @@ public sealed class UpdateInfo
     public string Notes { get; set; } = "";
     public string AssetName { get; set; } = "";
     public string AssetUrl { get; set; } = "";
+    public string DownloadedPath { get; set; } = "";
     public string State { get; set; } = "idle";
     public string Error { get; set; } = "";
     public long CheckedAt { get; set; }

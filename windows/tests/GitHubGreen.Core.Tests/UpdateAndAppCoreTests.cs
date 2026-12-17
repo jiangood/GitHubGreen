@@ -5,6 +5,39 @@ namespace GitHubGreen.Core.Tests;
 public sealed class UpdateAndAppCoreTests
 {
     [Fact]
+    public async Task UpdateService_DownloadsZipToCurrentDirectory()
+    {
+        using var server = new MiniHttpServer();
+        using var tmp = new TempDir();
+        const string assetName = "GitHubGreen-9.9.9-windows-amd64.zip";
+        var payload = new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 };
+        server.AddFile("/" + assetName, payload);
+        var state = new UpdateInfo
+        {
+            CurrentVersion = AppInfo.Version,
+            LatestVersion = "9.9.9",
+            HasUpdate = true,
+            AssetName = assetName,
+            AssetUrl = server.BaseUrl + "/" + assetName,
+            State = "available",
+        };
+        var service = new UpdateService(() => tmp.Path, mutate => mutate(state));
+        long lastDone = 0, lastTotal = 0;
+        var path = await service.DownloadAsync(state, (done, total) => { lastDone = done; lastTotal = total; });
+
+        Assert.Equal(tmp.File(assetName), path);
+        Assert.Equal(payload, File.ReadAllBytes(path));
+        Assert.Equal(path, state.DownloadedPath);
+        Assert.Equal(payload.Length, lastDone);
+        Assert.Equal(payload.Length, lastTotal);
+        Assert.False(File.Exists(path + ".part"));
+
+        var missing = new UpdateInfo { HasUpdate = false };
+        var failed = await Assert.ThrowsAsync<InvalidOperationException>(() => service.DownloadAsync(missing));
+        Assert.Contains("检查更新", failed.Message);
+    }
+
+    [Fact]
     public async Task AppCore_StateAndHostsLifecycle()
     {
         using var tmp = new TempDir();

@@ -1,5 +1,14 @@
 # 更新日志
 
+## [2.5.0] - 2026-12-17
+
+### Windows 更新与版本化 exe
+- Windows 更新新增「下载到当前目录」：检查更新后可在应用内把 `GitHubGreen-<版本>-windows-amd64.zip` 流式下载到当前 exe 所在目录（先写 `.part`，完成后落盘），下载进度/状态通过按钮与底部状态栏反馈，完成后显示保存路径；仍保留「打开下载页」按钮。下载后不自动解压、不替换 exe、不重启，由用户自行选择新版本启动。
+- 构建产物 exe 文件名加入版本号：发布时把 `GitHubGreen.exe` 与 `.config` 重命名为 `GitHubGreen-<版本>.exe` / `GitHubGreen-<版本>.exe.config`；用户解压新版本后可与旧版本 exe 并存并自行选择启动哪个版本。
+- 单实例锁与窗口激活事件按版本隔离，同一版本重复启动仍激活已有窗口，不同版本 exe 可同时运行。
+- `UpdateInfo` 增加 `DownloadedPath` 用于界面展示当前已下载路径；更新文档、使用说明与测试（`UpdateService_DownloadsZipToCurrentDirectory` 覆盖直接下载到当前目录、进度回调、`.part` 清理与无可用更新报错）。
+- 同步版本号至 2.5.0。
+
 ## [2.4.0] - 2026-12-17
 
 ### Windows 客户端迁移 WinForms

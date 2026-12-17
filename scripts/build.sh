@@ -40,6 +40,6 @@ echo "==> 写入校验和"
 )
 
 echo "==> 产物"
-ls -lh "$DIST/$NAME-windows-amd64.zip" "$DIST/$NAME-windows-amd64/GitHubGreen.exe" "$DIST/SHA256SUMS.txt"
+ls -lh "$DIST/$NAME-windows-amd64.zip" "$DIST/$NAME-windows-amd64/GitHubGreen-$VERSION.exe" "$DIST/SHA256SUMS.txt"
 [[ -f "$DIST/GitHubGreen-$VERSION-android.apk" ]] && ls -lh "$DIST/GitHubGreen-$VERSION-android.apk"
 cat "$DIST/SHA256SUMS.txt"

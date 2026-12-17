@@ -30,12 +30,15 @@ internal static class Program
             if (args[i] == "--data-dir" && i + 1 < args.Length) dataDir = args[i + 1];
         }
 
-        using var mutex = new Mutex(true, @"Local\GitHubGreen.SingleInstance", out var hasMutex);
+        var instanceName = "Local\\GitHubGreen.SingleInstance." + AppInfo.Version;
+        var showEventName = "Local\\GitHubGreen.ShowWindow." + AppInfo.Version;
+        var stopEventName = "Local\\GitHubGreen.ShowThreadStop." + AppInfo.Version;
+        using var mutex = new Mutex(true, instanceName, out var hasMutex);
         if (!hasMutex)
         {
             try
             {
-                using var existing = EventWaitHandle.OpenExisting(@"Local\GitHubGreen.ShowWindow");
+                using var existing = EventWaitHandle.OpenExisting(showEventName);
                 existing.Set();
             }
             catch { }
@@ -49,8 +52,8 @@ internal static class Program
         MainForm? form = null;
         try
         {
-            showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\GitHubGreen.ShowWindow");
-            stopEvent = new EventWaitHandle(false, EventResetMode.ManualReset, @"Local\GitHubGreen.ShowThreadStop");
+            showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, showEventName);
+            stopEvent = new EventWaitHandle(false, EventResetMode.ManualReset, stopEventName);
             var localShow = showEvent;
             var localStop = stopEvent;
             showThread = new Thread(() =>

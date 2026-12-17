@@ -62,7 +62,9 @@ public sealed class AppCore
         Directory.CreateDirectory(_backupsDir);
 
         LoadState();
-        _updateService = new UpdateService(mutate => MutateUpdate(mutate));
+        _updateService = new UpdateService(
+            () => Path.GetDirectoryName(_exePath) ?? AppDomain.CurrentDomain.BaseDirectory,
+            mutate => MutateUpdate(mutate));
         SaveState();
     }
 
@@ -85,7 +87,7 @@ public sealed class AppCore
         }
     }
 
-    private UpdateInfo UpdateSnapshot() { lock (_gate) { var u = _update; return new UpdateInfo { CurrentVersion = u.CurrentVersion, LatestVersion = u.LatestVersion, HasUpdate = u.HasUpdate, ReleaseUrl = u.ReleaseUrl, Notes = u.Notes, AssetName = u.AssetName, AssetUrl = u.AssetUrl, State = u.State, Error = u.Error, CheckedAt = u.CheckedAt }; } }
+    private UpdateInfo UpdateSnapshot() { lock (_gate) { var u = _update; return new UpdateInfo { CurrentVersion = u.CurrentVersion, LatestVersion = u.LatestVersion, HasUpdate = u.HasUpdate, ReleaseUrl = u.ReleaseUrl, Notes = u.Notes, AssetName = u.AssetName, AssetUrl = u.AssetUrl, DownloadedPath = u.DownloadedPath, State = u.State, Error = u.Error, CheckedAt = u.CheckedAt }; } }
     private void MutateUpdate(Action<UpdateInfo> fn) { lock (_gate) fn(_update); }
 
     public void SaveState()
@@ -295,6 +297,12 @@ public sealed class AppCore
     {
         try { await _updateService.CheckAsync(ct).ConfigureAwait(false); return true; }
         catch (InvalidOperationException) { return false; }
+    }
+
+    public async Task<string> DownloadUpdateAsync(Action<long, long>? progress = null, CancellationToken ct = default)
+    {
+        var info = UpdateSnapshot();
+        return await _updateService.DownloadAsync(info, progress, ct).ConfigureAwait(false);
     }
 
     public void CleanupOnShutdown()

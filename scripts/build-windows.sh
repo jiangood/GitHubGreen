@@ -18,6 +18,7 @@ fi
 
 DIST="$ROOT/dist"
 NAME="GitHubGreen-$VERSION-windows-amd64"
+EXE_NAME="GitHubGreen-$VERSION.exe"
 OUT="$DIST/$NAME"
 mkdir -p "$DIST"
 rm -rf "$OUT" "$DIST/$NAME.zip"
@@ -31,15 +32,21 @@ echo "==> 发布 C# WinForms Windows 程序（.NET Framework 4.8，version=$VERS
   -p:IncludeSourceRevisionInInformationalVersion=false \
   --nologo -o "$OUT"
 
-if [[ ! -f "$OUT/GitHubGreen.exe" ]]; then
-  echo "未找到发布产物: $OUT/GitHubGreen.exe" >&2
+if [[ -f "$OUT/GitHubGreen.exe" ]]; then
+  mv "$OUT/GitHubGreen.exe" "$OUT/$EXE_NAME"
+  if [[ -f "$OUT/GitHubGreen.exe.config" ]]; then
+    mv "$OUT/GitHubGreen.exe.config" "$OUT/$EXE_NAME.config"
+  fi
+fi
+if [[ ! -f "$OUT/$EXE_NAME" ]]; then
+  echo "未找到发布产物: $OUT/$EXE_NAME" >&2
   exit 1
 fi
 
 cp README.md LICENSE "$OUT/"
 printf '%s\n' "$VERSION" > "$OUT/VERSION"
 
-cat > "$OUT/使用说明.txt" <<'TXT'
+cat > "$OUT/使用说明.txt" <<TXT
 GitHubGreen Windows 绿色版
 ==========================
 
@@ -50,7 +57,7 @@ GitHubGreen 是 Windows 原生（C# / .NET Framework 4.8 WinForms）的 GitHub H
 快速开始
 --------
 1. 解压整个文件夹到任意可写目录（不要只单独复制 exe，便于保存数据与备份）。
-2. 双击 GitHubGreen.exe（原生 Windows 桌面程序，无控制台窗口）。
+2. 双击 GitHubGreen-$VERSION.exe（发布包内的 exe 文件名带版本号，原生 Windows 桌面程序，无控制台窗口）。
    首次启动会打开主界面（一键加速 / 设置与更新），不驻留系统托盘。
 3. 在「一键加速」标签页点击「一键加速」：自动优选线路并写入系统 Hosts；开启后主按钮变为「停止加速」，次要按钮可「更新 Hosts」。
    写入系统 hosts 时通过 UAC 请求管理员授权，仅替换 "# GitHubGreen Start/End" 标记区块并自动备份。
@@ -64,9 +71,10 @@ GitHubGreen 是 Windows 原生（C# / .NET Framework 4.8 WinForms）的 GitHub H
 * 一键加速：线路优选 → 写入系统 Hosts；只替换标记区块，外部内容逐字节保留，自动备份（最多 30 份）。
 * 优选线路：完整展示各 GitHub 域名的 IP、来源、延迟与状态。
 * 更新提示：从 GitHub Release 检查新版本并提供 Windows 安装包下载地址，
-  可打开默认浏览器；由用户手动下载、解压覆盖并重启程序，应用内不下载也不自动替换。
+  可「下载到当前目录」直接保存 zip，或打开默认浏览器手动下载；应用不会自动解压或替换程序。
+  解压后运行新版本 exe（文件名带版本号，如 GitHubGreen-$VERSION.exe），旧版本 exe 可保留由用户自行选择启动。
 * 界面使用 WinForms 默认控件与默认样式，不驻留系统托盘，尽量保持简单。
-* 数据目录：默认在 GitHubGreen.exe 旁创建 GitHubGreen-data/；状态、Hosts 备份保存在其中。
+* 数据目录：默认在 exe 旁创建 GitHubGreen-data/；状态、Hosts 备份保存在其中。
 * 未签名个人工具可能被 SmartScreen 提示，确认来源后可选择「更多信息 → 仍要运行」。
 * 详细说明与工作原理见 README.md。
 TXT
@@ -92,4 +100,4 @@ else
   exit 1
 fi
 
-ls -lh "$OUT/GitHubGreen.exe" "$DIST/$NAME.zip"
+ls -lh "$OUT/$EXE_NAME" "$DIST/$NAME.zip"

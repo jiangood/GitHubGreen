@@ -50,6 +50,7 @@ public sealed class MainForm : Form
     // Settings page.
     private readonly Label _updateText = new();
     private readonly Button _btnCheckUpdate = new();
+    private readonly Button _btnDownloadUpdate = new();
     private readonly Button _btnOpenDownload = new();
     private readonly Label _settingsMetaLabel = new();
     private readonly Label _portableBadgeLabel = new();
@@ -62,6 +63,7 @@ public sealed class MainForm : Form
 
     private bool _busyLocal;
     private bool _updateBusy;
+    private bool _downloading;
     private long _lastScanAt = -1;
     private string _lastBackupSignature = "";
     private string _selectedBackup = "";
@@ -425,7 +427,7 @@ public sealed class MainForm : Form
         var updateContent = MakeStack();
         _updateText.Text = $"通过 GitHub Release 提供 Windows 更新下载地址 · 当前版本 v{AppInfo.Version}";
         _updateText.AutoSize = false;
-        _updateText.Height = 84;
+        _updateText.Height = 110;
         _updateText.Dock = DockStyle.Fill;
         _updateText.TextAlign = ContentAlignment.TopLeft;
         _updateText.Margin = new Padding(0, 0, 0, 4);
@@ -435,13 +437,19 @@ public sealed class MainForm : Form
         _btnCheckUpdate.MinimumSize = new Size(88, 30);
         _btnCheckUpdate.UseVisualStyleBackColor = true;
         _btnCheckUpdate.Click += BtnCheckUpdate_Click;
+        _btnDownloadUpdate.Text = "下载到当前目录";
+        _btnDownloadUpdate.AutoSize = true;
+        _btnDownloadUpdate.MinimumSize = new Size(118, 30);
+        _btnDownloadUpdate.UseVisualStyleBackColor = true;
+        _btnDownloadUpdate.Visible = false;
+        _btnDownloadUpdate.Click += BtnDownloadUpdate_Click;
         _btnOpenDownload.Text = "打开下载页";
         _btnOpenDownload.AutoSize = true;
         _btnOpenDownload.MinimumSize = new Size(98, 30);
         _btnOpenDownload.UseVisualStyleBackColor = true;
         _btnOpenDownload.Visible = false;
         _btnOpenDownload.Click += BtnOpenDownload_Click;
-        AddRow(updateContent, MakeButtonRow(_btnCheckUpdate, _btnOpenDownload));
+        AddRow(updateContent, MakeButtonRow(_btnCheckUpdate, _btnDownloadUpdate, _btnOpenDownload));
         updateGroup.Controls.Add(updateContent);
         AddRow(settingsStack, updateGroup);
 
@@ -708,6 +716,7 @@ public sealed class MainForm : Form
     {
         var u = st.Update;
         var openVisible = false;
+        var downloadVisible = false;
         var checkEnabled = !_updateBusy && !busy && u.State != "checking";
         string text;
         switch (u.State)
@@ -720,13 +729,16 @@ public sealed class MainForm : Form
                 text = $"发现新版本 v{u.LatestVersion}（当前 v{u.CurrentVersion}）{(!string.IsNullOrEmpty(u.Notes) ? " · " + FirstLine(u.Notes) : "")}";
                 if (!string.IsNullOrEmpty(url))
                 {
-                    text += $"\n下载地址：{url}\n请手动下载并解压覆盖当前程序，重启后生效。";
+                    text += $"\n下载地址：{url}\n可直接下载到当前目录，或打开下载页后手动下载；解压后启动带版本号的新 exe 即可，旧版本可继续保留。";
                     openVisible = true;
+                    downloadVisible = true;
                 }
                 else
                 {
                     text += "\n未找到可用的下载地址，请打开 Release 页面手动下载。";
                 }
+                if (!string.IsNullOrEmpty(u.DownloadedPath))
+                    text += $"\n已下载到：{u.DownloadedPath}";
                 break;
             case "upToDate":
                 text = $"当前已是最新版本 v{u.CurrentVersion}。";
@@ -742,6 +754,9 @@ public sealed class MainForm : Form
         _updateText.Text = text;
         _btnCheckUpdate.Visible = true;
         _btnCheckUpdate.Enabled = checkEnabled;
+        _btnDownloadUpdate.Visible = downloadVisible;
+        _btnDownloadUpdate.Enabled = !busy && !_updateBusy;
+        _btnDownloadUpdate.Text = _downloading ? "正在下载…" : "下载到当前目录";
         _btnOpenDownload.Visible = openVisible;
         _btnOpenDownload.Enabled = !busy && !_updateBusy;
     }
@@ -842,7 +857,7 @@ public sealed class MainForm : Form
             var ok = await _core.CheckUpdateAsync();
             var u = _core.State.Update;
             if (!ok) ShowNotice("检查更新失败", u.Error, "error");
-            else if (u.HasUpdate) ShowNotice("发现新版本", $"v{u.LatestVersion} 已发布，点击「打开下载页」前往下载并手动解压覆盖。", "success");
+            else if (u.HasUpdate) ShowNotice("发现新版本", $"v{u.LatestVersion} 已发布，可点击「下载到当前目录」或「打开下载页」。", "success");
             else ShowNotice("已是最新版本", $"当前版本 v{u.CurrentVersion}", "success");
         }
         catch (Exception ex)
@@ -851,6 +866,30 @@ public sealed class MainForm : Form
         }
         finally
         {
+            _updateBusy = false;
+            RefreshLive();
+        }
+    }
+
+    private async void BtnDownloadUpdate_Click(object? sender, EventArgs e)
+    {
+        if (_updateBusy) return;
+        _updateBusy = true;
+        _downloading = true;
+        RefreshLive();
+        ShowNotice("开始下载更新", "正在将更新包下载到当前目录…", "info");
+        try
+        {
+            var path = await _core.DownloadUpdateAsync();
+            ShowNotice("下载完成", $"已保存到 {path}；解压后启动带版本号的新 exe 即可。", "success");
+        }
+        catch (Exception ex)
+        {
+            ShowNotice("下载更新失败", ex.Message, "error");
+        }
+        finally
+        {
+            _downloading = false;
             _updateBusy = false;
             RefreshLive();
         }
