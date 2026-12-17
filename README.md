@@ -48,14 +48,14 @@ GitHubGreen 把「线路优选、本地智能代理、Git 自动加速、Hosts �
 
 | 文件 | 说明 |
 | --- | --- |
-| `dist/GitHubGreen-1.1.0-linux-amd64.tar.gz` | Linux x64 绿色版（静态单文件，含托盘） |
-| `dist/GitHubGreen-1.1.0-windows-amd64.zip` | Windows 10/11 x64 绿色版（含无窗口版 `GitHubGreen-Desktop.exe` 与控制台/CLI 版 `GitHubGreen.exe`，含托盘） |
-| `dist/GitHubGreen-1.1.0-android.apk` | Android 10+ APK（自签名 release 构建，约 2.2 MB） |
+| `dist/GitHubGreen-1.2.0-linux-amd64.tar.gz` | Linux x64 绿色版（静态单文件，含托盘） |
+| `dist/GitHubGreen-1.2.0-windows-amd64.zip` | Windows 10/11 x64 绿色版（含无窗口版 `GitHubGreen-Desktop.exe` 与控制台/CLI 版 `GitHubGreen.exe`，含托盘） |
+| `dist/GitHubGreen-1.2.0-android.apk` | Android 10+ APK（自签名 release 构建，约 2.2 MB） |
 | `dist/SHA256SUMS.txt` | 上述产物的 SHA-256 校验值 |
 
 ### Windows
 
-1. 解压 `GitHubGreen-1.1.0-windows-amd64.zip` 到任意可写目录。
+1. 解压 `GitHubGreen-1.2.0-windows-amd64.zip` 到任意可写目录。
 2. 双击 **`GitHubGreen-Desktop.exe`**（无控制台窗口，推荐）或 `GitHubGreen.exe`（带控制台，可当 CLI 使用）。
 3. 浏览器会自动打开 `http://127.0.0.1:17891`，同时任务栏通知区域出现 **GitHubGreen 托盘图标**（绿色 G）。若浏览器没有自动打开，手动访问该地址即可。
 4. 点击 **一键加速**。之后关闭浏览器标签或窗口都不会停止服务——程序继续驻留托盘，加速不中断。
@@ -68,8 +68,8 @@ GitHubGreen 把「线路优选、本地智能代理、Git 自动加速、Hosts �
 ### Linux
 
 ```bash
-tar -xzf GitHubGreen-1.1.0-linux-amd64.tar.gz
-cd GitHubGreen-1.1.0-linux-amd64
+tar -xzf GitHubGreen-1.2.0-linux-amd64.tar.gz
+cd GitHubGreen-1.2.0-linux-amd64
 ./github-green
 ```
 
@@ -80,7 +80,7 @@ cd GitHubGreen-1.1.0-linux-amd64
 
 ### Android
 
-1. 将 `GitHubGreen-1.1.0-android.apk` 传到手机，允许「安装未知来源应用」后安装（要求 Android 10 及以上，arm64/arm/x86 通用）。
+1. 将 `GitHubGreen-1.2.0-android.apk` 传到手机，允许「安装未知来源应用」后安装（要求 Android 10 及以上，arm64/arm/x86 通用）。
 2. 首次打开会请求通知权限——请允许，以便前台服务通知常驻（Android 13+ 若拒绝，服务仍可运行，但通知栏可能不显示）。
 3. 点击 **开启 DNS 加速**：
    - 若尚未测速，会先自动测速（约 15–25 秒），随后弹出系统 VPN 授权对话框；
@@ -220,7 +220,7 @@ Android DNS-only VPN:
 export JAVA_HOME=/path/to/jdk17
 export ANDROID_HOME=/path/to/android-sdk       # 或 ANDROID_SDK_ROOT
 ./scripts/test.sh
-./scripts/build.sh                             # 可用 VERSION=1.1.0 覆盖版本号；SKIP_ANDROID=1 跳过 APK
+./scripts/build.sh                             # 可用 VERSION=1.2.0 覆盖版本号；SKIP_ANDROID=1 跳过 APK
 ./scripts/build-android.sh
 ```
 
@@ -234,10 +234,10 @@ export ANDROID_HOME=/path/to/android-sdk       # 或 ANDROID_SDK_ROOT
 发布新版本只需：
 
 ```bash
-# 首次关联远端（仓库已包含 main 分支与 v1.1.0 标签）
+# 首次关联远端（仓库已包含 main 分支与 v1.2.0 标签）
 git remote add origin https://github.com/<owner>/<repo>.git
 git push -u origin main
-git push origin v1.1.0        # 触发 Release 工作流；之后每个新版本打新标签即可
+git push origin v1.2.0        # 触发 Release 工作流；之后每个新版本打新标签即可
 
 # 也可以不打标签：GitHub → Actions → Release → Run workflow，填写版本号
 ```
@@ -320,6 +320,8 @@ Android 端已在 Android 16 模拟器实测：安装 release APK、测速 12/12
 
 **Q：退出后数据在哪里 / 如何完全卸载？**
 桌面：程序旁 `GitHubGreen-data/`（页面底部会显示实际路径）；先移除 Hosts 区块（如写入过）、停止加速并退出，再删除程序目录即可。Android：在系统设置中卸载应用；已下载到「下载/GitHubGreen」的文件不会自动删除。
+
+完整版本记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 许可证
 
