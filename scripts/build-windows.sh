@@ -72,16 +72,16 @@ GitHubGreen 是 Windows 原生（C# / .NET Framework 4.8 WinForms）的 GitHub H
 * 优选线路：完整展示各 GitHub 域名的 IP、来源、延迟与状态。
 * 更新提示：从 GitHub Release 检查新版本并提供 Windows 安装包下载地址，
   可「下载到当前目录」直接保存 zip，或打开默认浏览器手动下载；应用不会自动解压或替换程序。
-  解压后运行新版本 exe（文件名带版本号，如 GitHubGreen-$VERSION.exe），旧版本 exe 可保留由用户自行选择启动。
+  压缩包内文件直接位于根目录（无嵌套文件夹）；解压到程序所在目录后，新版本 exe（文件名带版本号，如 GitHubGreen-$VERSION.exe）与旧版本 exe 同级并存，由用户自行选择启动。
 * 界面使用 WinForms 默认控件与默认样式，不驻留系统托盘，尽量保持简单。
 * 数据目录：默认在 exe 旁创建 GitHubGreen-data/；状态、Hosts 备份保存在其中。
 * 未签名个人工具可能被 SmartScreen 提示，确认来源后可选择「更多信息 → 仍要运行」。
 * 详细说明与工作原理见 README.md。
 TXT
 
-echo "==> 打包 Windows 归档"
+echo "==> 打包 Windows 归档（文件直接位于 zip 根目录）"
 if command -v zip >/dev/null 2>&1; then
-  (cd "$DIST" && zip -qr "$NAME.zip" "$NAME")
+  (cd "$OUT" && zip -qr "$DIST/$NAME.zip" *)
 elif command -v python3 >/dev/null 2>&1 || command -v python >/dev/null 2>&1; then
   PY="$(command -v python3 || command -v python)"
   "$PY" - "$DIST" "$NAME" <<'PY'
@@ -93,7 +93,7 @@ with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
     for base, _, files in os.walk(root):
         for f in files:
             p = os.path.join(base, f)
-            zf.write(p, os.path.relpath(p, dist))
+            zf.write(p, os.path.relpath(p, root))
 PY
 else
   echo "缺少归档工具: 需要 zip 或 python3" >&2
