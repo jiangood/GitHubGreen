@@ -42,6 +42,7 @@ type App struct {
 
 	quitCh   chan struct{}
 	quitOnce sync.Once
+	update   UpdateState
 }
 
 func defaultSettings() Settings {
@@ -95,6 +96,7 @@ func NewApp(ver string, paths appPaths) (*App, error) {
 		mirrors:   buildMirrors(defaultSettings(), nil),
 		startedAt: time.Now().UnixMilli(),
 		quitCh:    make(chan struct{}),
+		update:    UpdateState{CurrentVersion: ver, State: "idle"},
 	}
 
 	var ps persistedState
@@ -500,6 +502,8 @@ func (a *App) State() *StateResponse {
 	hostsAppliedAt := a.hostsAppliedAt
 	gitState := a.git
 	busy := BusyState{Scanning: a.scanning, Accelerating: a.accelerating}
+	updateState := a.update
+	updateState.CurrentVersion = a.version
 	a.mu.RUnlock()
 	if mirrors == nil {
 		mirrors = []Mirror{}
@@ -559,5 +563,6 @@ func (a *App) State() *StateResponse {
 		Mirrors:   mirrors,
 		Downloads: downloads,
 		Busy:      busy,
+		Update:    updateState,
 	}
 }

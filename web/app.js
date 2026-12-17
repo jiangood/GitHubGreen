@@ -306,6 +306,10 @@
       disabled: busy,
       loading: state.action === 'quit',
     });
+    const up = d.update || {};
+    setBtnState($('#btn-update-check'), { label: up.state === 'checking' || state.action === 'update-check' ? '检查中…' : '检查更新', disabled: busy, loading: up.state === 'checking' || state.action === 'update-check' });
+    setBtnState($('#btn-update-apply'), { label: up.state === 'downloading' ? '下载中…' : up.state === 'installing' ? '安装中…' : '下载并安装', disabled: busy, loading: up.state === 'downloading' || up.state === 'installing' || state.action === 'update-apply', hidden: !(up.hasUpdate && up.state !== 'installed') });
+    setBtnState($('#btn-update-restart'), { label: state.action === 'update-restart' ? '正在重启…' : '立即重启', disabled: busy, loading: state.action === 'update-restart', hidden: !up.canRestart });
 
     $$('[data-dynamic="1"]').forEach((el) => {
       el.disabled = busy || el.dataset.locked === '1';
@@ -720,6 +724,20 @@
     }
   }
 
+  function renderUpdate(d) {
+    const u = d.update || {};
+    const cur = u.currentVersion || d.version || '';
+    let text = '自动升级：启动时自动检查 GitHub Release（使用 Release 产物）';
+    if (u.state === 'checking') text = '正在检查 GitHub Release 更新…';
+    else if (u.state === 'downloading') text = `正在下载 v${u.latestVersion || ''} 更新包（${u.assetName || ''}）…`;
+    else if (u.state === 'installing') text = '校验通过，正在安装新版本…';
+    else if (u.state === 'installed' || u.canRestart) text = `已安装 v${u.latestVersion || ''}，重启 GitHubGreen 后生效。`;
+    else if (u.state === 'available') text = `发现新版本 v${u.latestVersion}（当前 v${cur}）：将下载对应平台的 GitHub Release 产物，校验 SHA-256 后替换程序。`;
+    else if (u.state === 'upToDate') text = `已是最新版本 v${cur}。`;
+    else if (u.state === 'error') text = `更新检查/安装失败：${u.error || '请稍后重试'}（当前 v${cur}）`;
+    setText('#update-text', text);
+  }
+
   function renderAll() {
     const d = state.data;
     if (!d) return;
@@ -734,6 +752,7 @@
     renderConvert();
     renderDownloads(d);
     renderSettings(d);
+    renderUpdate(d);
   }
 
   function applyState(data) {
@@ -974,6 +993,27 @@
     }
   }
 
+  async function doUpdateCheck() {
+    const s = await api('/api/update/check', { method: 'POST', body: {}, timeout: 30000 });
+    applyState(s);
+    const u = s.update || {};
+    if (u.hasUpdate) toast('发现新版本', `v${u.latestVersion} 可用（当前 v${u.currentVersion}），点击「下载并安装」。`, 'success', 6000);
+    else if (u.state === 'upToDate') toast('已是最新版本', `当前版本 v${u.currentVersion}。`, 'info');
+  }
+
+  async function doUpdateApply() {
+    const s = await api('/api/update/apply', { method: 'POST', body: {}, timeout: 300000 });
+    applyState(s);
+    toast('更新已安装', `v${(s.update || {}).latestVersion || ''} 已替换当前程序，点击「立即重启」生效。`, 'success', 7000);
+  }
+
+  async function doUpdateRestart() {
+    await api('/api/update/restart', { method: 'POST', body: {}, timeout: 10000 });
+    state.connected = false;
+    renderConnectionState();
+    toast('正在重启', '新版本将自动启动并打开控制台，当前页面可关闭。', 'info', 10000);
+  }
+
   async function doQuit() {
     await runAction(null, 'quit', async () => {
       await api('/api/quit', { method: 'POST', body: {}, timeout: 10000 });
@@ -1129,6 +1169,15 @@
           break;
         case 'quit':
           doQuit();
+          break;
+        case 'update-check':
+          runAction(btn, 'update-check', doUpdateCheck);
+          break;
+        case 'update-apply':
+          runAction(btn, 'update-apply', doUpdateApply);
+          break;
+        case 'update-restart':
+          runAction(btn, 'update-restart', doUpdateRestart);
           break;
         case 'copy-proxy': {
           if (!state.data) break;

@@ -248,6 +248,14 @@
           </div>
         </form>
         <div id="settings-error" class="inline-error" role="alert" hidden></div>
+        <div class="update-line">
+          <span class="update-text" id="update-text">自动升级：启动时自动检查 GitHub Release（使用 Release 产物）</span>
+          <span class="update-actions">
+            <button class="btn btn-ghost btn-sm" type="button" id="btn-update-check" data-action="update-check" data-async><span class="btn-label">检查更新</span></button>
+            <button class="btn btn-secondary btn-sm" type="button" id="btn-update-apply" data-action="update-apply" data-async hidden><span class="btn-label">下载并安装</span></button>
+            <button class="btn btn-primary btn-sm" type="button" id="btn-update-restart" data-action="update-restart" data-async hidden><span class="btn-label">立即重启</span></button>
+          </span>
+        </div>
         <div class="paths-line">
           <span class="path-item">数据目录 <code id="path-data">--</code></span>
           <span class="path-item">下载目录 <code id="path-downloads">--</code></span>

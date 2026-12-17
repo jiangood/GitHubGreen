@@ -394,8 +394,21 @@
     }
   }
 
+  function renderUpdate(d) {
+    const u = d.update || {};
+    const box = $('#update-notice');
+    if (!box) return;
+    const show = !!(u.hasUpdate && u.apkUrl);
+    box.hidden = !show;
+    if (show) {
+      setText('#update-title', `发现新版本 v${u.latestVersion}（当前 v${u.currentVersion || ''}）`);
+      setText('#update-desc', '点击「下载更新」前往 GitHub Release 获取官方 APK；使用同一签名密钥，安装后直接覆盖升级并保留线路与设置。');
+    }
+  }
+
   function render(d) {
     state.data = d;
+    renderUpdate(d);
     renderTop(d);
     renderHero(d);
     renderRoutes(d);
@@ -495,6 +508,11 @@
       pollAfter(250);
     });
 
+    const btnUpdate = $('#btn-update-open');
+    if (btnUpdate) btnUpdate.addEventListener('click', () => {
+      const u = state.data && state.data.update;
+      if (u && u.apkUrl) callBridge('openUrl', u.apkUrl);
+    });
     const btnPrivate = $('#btn-private-dns');
     if (btnPrivate) btnPrivate.addEventListener('click', () => callBridge('openPrivateDnsSettings'));
     const btnConvert = $('#btn-convert');
@@ -543,6 +561,7 @@
       const saved = localStorage.getItem('gg-android-input');
       if (saved && $('#convert-input')) $('#convert-input').value = saved;
     } catch (_) { /* ignore */ }
+    callBridge('checkUpdate');
     poll();
   }
 

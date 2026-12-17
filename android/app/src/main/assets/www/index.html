@@ -61,6 +61,11 @@
           <div class="metric"><span>最快延迟</span><strong id="m-fast">--</strong></div>
           <div class="metric"><span>可用镜像</span><strong id="m-mirrors">--</strong></div>
         </div>
+        <div class="notice" id="update-notice" hidden>
+          <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>
+          <div class="notice-body"><strong id="update-title">发现新版本</strong><span id="update-desc">点击右侧按钮前往 GitHub Release 下载 APK，安装后将保留数据并覆盖升级。</span></div>
+          <button class="btn btn-primary btn-sm" type="button" id="btn-update-open">下载更新</button>
+        </div>
         <div class="notice notice-warn" id="private-dns-notice" hidden>
           <svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg>
           <div class="notice-body"><strong>系统「私人 DNS」已开启</strong><span>它会绕过本地加速。请设为「关闭」，或改用桌面端的代理方式。</span></div>

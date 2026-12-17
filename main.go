@@ -252,7 +252,9 @@ func cmdWeb(args []string) int {
 		}
 	}
 
+	cleanupOldExecutables()
 	app.AutoStart()
+	go func() { _ = app.CheckUpdate() }()
 	if !*noOpen {
 		go func() {
 			time.Sleep(350 * time.Millisecond)

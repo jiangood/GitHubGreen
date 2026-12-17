@@ -128,6 +128,7 @@ type StateResponse struct {
 	Mirrors   []Mirror        `json:"mirrors"`
 	Downloads []*DownloadTask `json:"downloads"`
 	Busy      BusyState       `json:"busy"`
+	Update    UpdateState     `json:"update"`
 }
 
 type ActionStep struct {

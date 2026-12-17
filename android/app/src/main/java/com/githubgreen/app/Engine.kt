@@ -32,6 +32,8 @@ object Engine {
     internal val activeConns = ConcurrentHashMap<String, HttpURLConnection>()
     internal var eventSeq = 0L
     internal var lastEvent: Event? = null
+    @Volatile
+    internal var updateInfo: UpdateInfo = UpdateInfo()
 
     private val prefs: SharedPreferences
         get() = appContext!!.getSharedPreferences("githubgreen", Context.MODE_PRIVATE)
@@ -127,6 +129,7 @@ object Engine {
         }
         root.put("mirrors", JSONArray().apply { mirrors.forEach { put(it.toJson()) } })
         root.put("downloads", JSONArray().apply { downloads.forEach { put(it.toJson()) } })
+        root.put("update", updateJson())
         val ev = lastEvent
         if (ev != null) {
             root.put("event", JSONObject().apply {

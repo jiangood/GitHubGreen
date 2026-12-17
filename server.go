@@ -317,6 +317,27 @@ func (s *Server) handleAPI(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"state": s.app.State(), "warning": warning})
 
+	case "/api/update/check":
+		if err := s.app.CheckUpdate(); err != nil {
+			fail(http.StatusBadGateway, err.Error())
+			return
+		}
+		respondState()
+
+	case "/api/update/apply":
+		if err := s.app.ApplyUpdate(); err != nil {
+			fail(http.StatusConflict, err.Error())
+			return
+		}
+		respondState()
+
+	case "/api/update/restart":
+		if err := s.app.ScheduleRestart(); err != nil {
+			fail(http.StatusInternalServerError, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+
 	case "/api/quit":
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 		s.app.RequestQuit()
