@@ -49,7 +49,20 @@ dist/GitHubGreen-2.0.2-android.apk                           2,273,294 bytes (2.
 
 ### 2.0.2（体积优化版）
 
-- 推送提交并打标签 `v2.0.2` 后补充：Windows Runner 的 `net8.0` + `net48` 测试结果、CI/Release run 编号与 Release 附件 SHA-256。
+- 提交 `ef5f1e9`（`feat: slim Windows client to .NET Framework 4.8 (~185KB) and release v2.0.2`）推送到 `main` 并打标签 `v2.0.2`。
+- **CI（main）**：run [`49968490439`](https://github.com/jiangood/GitHubGreen/actions/runs/49968490439) 成功。
+  - `windows-latest`：`Core tests, WPF compile` 通过；日志确认 Windows Runner 上 **`net8.0` 41 项通过 + `net48` 41 项通过**（`Passed! Failed: 0, Passed: 41, Total: 41` × 2），证明 `.NET Framework 4.8` 下的自定义 JSON、下载器、代理、更新器、Hosts 与配置持久化逻辑在真实 Windows 上运行正常。
+  - `ubuntu-latest`：`Windows package + Android release build` 通过（约 1 分 0 秒），校验和验证通过并上传产物。
+- **Release（v2.0.2）**：run [`49968863961`](https://github.com/jiangood/GitHubGreen/actions/runs/49968863961) 成功（约 1 分 34 秒）；页面：<https://github.com/jiangood/GitHubGreen/releases/tag/v2.0.2>。
+- Release 附件只有 Windows zip（**189,349 bytes ≈ 185 KiB**）、Android APK、`SHA256SUMS.txt`：
+
+```text
+c819846400d46e0edcdb134a68caca19f97463a5c980dcda965babd922ec01bb  GitHubGreen-2.0.2-windows-amd64.zip  (189,349 bytes)
+82d57f24770d3bc10015125b75ff56127db64a2708544593a3bbbb7e6d7c9248  GitHubGreen-2.0.2-android.apk         (2,273,294 bytes)
+```
+
+- 已从 Release 下载 `GitHubGreen-2.0.2-windows-amd64.zip` 到本地并校验一致：`/root/workspace/downloads/v2.0.2/GitHubGreen-2.0.2-windows-amd64.zip`（188 KB）；`/releases/latest` 指向 `v2.0.2`，无 Linux 产物。
+- `/releases/latest` 的资产命名仍为 `GitHubGreen-<版本>-windows-amd64.zip` / `GitHubGreen-<版本>-android.apk`，Windows/Android 自动更新查找规则无需改动；Windows 更新包中的主程序仍为单文件 `GitHubGreen.exe`，替换逻辑与单元测试保持兼容。
 
 ### 2.0.1（代理预检修复）
 
