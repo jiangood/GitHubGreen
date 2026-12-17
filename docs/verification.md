@@ -1,19 +1,23 @@
-# 验证记录（2.0.2）
+# 验证记录（2.1.0）
 
 环境：Debian 12 容器（x86_64），.NET SDK `8.0.404`（`/root/tools/dotnet/dotnet`），JDK 21（`/opt/java`），Android SDK platform 36 / build-tools 35.0.0（`/root/android-sdk`），Node.js 22，git 2.39.5。当前容器没有 Windows 桌面会话，因此 WPF 运行时界面、托盘鼠标交互和 UAC 弹窗不在本机执行；由 GitHub Actions 的 `windows-latest` 任务负责真实 Windows 环境下的 `net8.0` + `net48` 单元测试与 WPF 编译。
 
-## 1. 2.0.2 体积优化说明
+## 1. 2.1.0 界面调整（4 个标签页）
 
-2.0.1 的 Windows 客户端使用 `.NET 8` 自包含单文件（约 64 MB exe / 59 MB zip，体积来自打包完整的 .NET 运行时与 WPF 原生库）。2.0.2 改为：
+Windows WPF 客户端从长单页改为 4 个标签页：
 
-- Windows 客户端仅支持 **Windows 10 及以上**，目标框架改为 **`.NET Framework 4.8`**（Windows 10 已内置），`GitHubGreen.App` 将 `GitHubGreen.Core` 源码链接编译为单个 `GitHubGreen.exe`，运行时不需要额外安装 .NET 运行时，也不携带任何第三方 DLL。
-- 移除 `System.Text.Json` 依赖，改用内置的轻量 JSON 解析/序列化实现（保持 camelCase 状态文件格式与原有 API 字段解析）。
-- 新增 `net48` 兼容层（`HttpClientHandler`、TLS 认证、TCP 连接/监听取消、文件替换、进程参数、时间戳等条件分支）。
-- 体积对比：`GitHubGreen-2.0.1-windows-amd64.zip` 60,928,185 字节（约 59 MB） → `GitHubGreen-2.0.2-windows-amd64.zip` 189,529 字节（约 185 KiB）。
+1. **加速**：Hero 一键操作与「本地智能代理 / Git 自动加速 / Hosts 加速」三通道卡片；
+2. **优选线路**：完整线路表（IP、来源、延迟、状态）；
+3. **镜像与下载**：镜像链接解析、镜像状态与下载任务左右并排；
+4. **设置与更新**：代理端口、自动加速、自定义镜像、检查/安装更新、目录与退出。
 
-## 2. 本地测试与构建
+顶部版本/加速状态栏与底部状态提示固定可见；TabItem 使用自定义胶囊样式（选中 `#123B2B` + `#2A6B4E` 边框 + `#86EFAC` 文字，悬停微亮），仍保持深绿色主题、内联 Toast、无二级页面、无确认弹窗。Android 端保持原有单页 WebView 界面，仅同步版本号。
 
-命令：`./scripts/test.sh`（Linux 上执行 net8.0 测试 + net48 WPF 编译 + Android JS 检查）
+2.0.2 的体积优化保持不变：Windows 客户端目标 `.NET Framework 4.8`（仅支持 Windows 10 及以上，系统已内置运行时），单文件 `GitHubGreen.exe` 约 302 KiB、zip 约 187 KiB，无第三方运行时 DLL；JSON 使用内置轻量读写器。
+
+## 2. 本地测试与构建（2.1.0）
+
+命令：`./scripts/test.sh`（Linux 执行 net8.0 测试 + net48 WPF 编译 + Android JS 检查）
 
 ```text
 ==> dotnet test (Core 单元测试, net8.0)
@@ -25,27 +29,30 @@ Build succeeded. 0 Warning(s) 0 Error(s)
 全部检查通过。
 ```
 
-- 新增 JSON 单元测试（Unicode 转义、camelCase、嵌套数组、反序列化）与既有 40 项测试全部通过；测试项目同时支持 `net8.0;net48`，本地验证 `dotnet build windows/tests/... -c Release -f net48` 通过（0 警告），`net48` 测试在 Windows Runner 上执行。
+- XAML 编译通过（4 TabItem、自定义 TabControl/TabItem 模板及所有绑定/事件处理器名称均已校验）；本地无 Windows 桌面会话，无法在当前容器截图/点击标签页，真实 Windows 编译与 `net8.0` + `net48` 单元测试由 CI Windows Runner 执行。
 - `./scripts/build.sh` 生成：
 
 ```text
-dist/GitHubGreen-2.0.2-windows-amd64/GitHubGreen.exe         307,712 bytes (301 KiB)
-dist/GitHubGreen-2.0.2-windows-amd64/GitHubGreen.exe.config  169 bytes
-dist/GitHubGreen-2.0.2-windows-amd64.zip                     189,529 bytes (186 KiB)
-dist/GitHubGreen-2.0.2-android.apk                           2,273,294 bytes (2.2 MiB)
+dist/GitHubGreen-2.1.0-windows-amd64/GitHubGreen.exe         309,248 bytes (~302 KiB)
+dist/GitHubGreen-2.1.0-windows-amd64/GitHubGreen.exe.config  169 bytes
+dist/GitHubGreen-2.1.0-windows-amd64.zip                     190,545 bytes (~187 KiB)
+dist/GitHubGreen-2.1.0-android.apk                           2,273,294 bytes (2.2 MiB)
 ```
-
-- Windows exe：`PE32 executable (GUI) Intel 80386 Mono/.Net assembly`（AnyCPU），`objdump` 显示 `Subsystem Windows GUI`；运行时间版本元数据为 `2.0.2`（`AssemblyFileVersion 2.0.2.0`，`AssemblyInformationalVersion 2.0.2`）。
-- 压缩包包含 `GitHubGreen.exe`、`GitHubGreen.exe.config`、`README.md`、`LICENSE`、`VERSION`、`使用说明.txt`；`unzip -t` 通过。
-- Android：`aapt2` 显示 `versionCode='20002' versionName='2.0.2'`，`apksigner verify` 通过（仓库内置签名证书 `CN=GitHubGreen`）。
-- 本地构建校验值（每次构建可能因时间戳变化）：
 
 ```text
-49f79415d31218c7e06350773f31a330c6b0791005767bff26ceb3acdfbbee0f  GitHubGreen-2.0.2-windows-amd64.zip
-50402009db7837d9e1466764d9794d9d006d16a541a186b00957749dd1739d0c  GitHubGreen-2.0.2-android.apk
+e10b766f744135a0b2cbb8946da98f8d0f0c8c12ac426f3753db0cbef87ac545  GitHubGreen-2.1.0-windows-amd64.zip
+029f96af111c1da605986e85eff507594eba36f6f29bec296424f148a824ffb1  GitHubGreen-2.1.0-android.apk
 ```
 
+- Android `aapt2`：`versionCode='20010' versionName='2.1.0'`；`apksigner verify` 通过；仓库内置签名证书 `CN=GitHubGreen`。
+
 ## 3. GitHub Actions 与 Release 记录
+
+### 2.1.0（4 标签页界面）
+
+- 待推送并打标签 `v2.1.0` 后补充 CI/Release run 编号、Windows Runner 的 net48 测试结果与 Release 附件校验值。
+
+## 4. 历史 Release 记录
 
 ### 2.0.2（体积优化版）
 
@@ -77,7 +84,7 @@ c819846400d46e0edcdb134a68caca19f97463a5c980dcda965babd922ec01bb  GitHubGreen-2.
 - 提交 `1fc8f60`，CI run [`49957247381`](https://github.com/jiangood/GitHubGreen/actions/runs/49957247381) 成功；Release run [`49957265941`](https://github.com/jiangood/GitHubGreen/actions/runs/49957265941) 成功。
 - 页面：<https://github.com/jiangood/GitHubGreen/releases/tag/v2.0.0>；附件 Windows zip（60,928,576 bytes，`a8eea631…321e5c`）与 Android APK（2,273,294 bytes，`9148dd19…c9a8d22c`）。
 
-## 4. Android 与未在本容器执行的项目
+## 5. Android 与未在本容器执行的项目
 
 - Android DNS-only `VpnService` 核心代码自 1.2.0 起未改动；此前 Android 16 (API 36) x86_64 模拟器实测覆盖：仅 `10.111.222.2/32` 路由进 TUN、GitHub 域名返回优选 IP（如 `20.27.177.113`）、其他域名经上游 DNS 转发、按 Home 后前台通知保活、关闭加速后 VPN 网络与路由移除、镜像下载落盘。2.0.0 只把 `Engine.VERSION` 改为读取已安装 APK 的 `versionName`，2.0.2 仅同步版本号；APK 版本元数据与签名已重新验证，未重跑模拟器 UI 点击回归。
 - 未在本容器执行：Windows 桌面上的 WPF 窗口显示/DPI、托盘鼠标交互、UAC 写入 Hosts 的提权弹窗，以及从 GitHub Release 实际下载并替换运行中 `GitHubGreen.exe` 的交互。核心下载/校验/替换/清理逻辑已由本地 HTTP + 真实 zip 单元测试覆盖，`net48` 运行时单元测试由 Windows Runner 执行。

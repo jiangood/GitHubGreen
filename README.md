@@ -1,8 +1,8 @@
 # GitHubGreen
 
-> 绿色便携的 GitHub 访问加速工具 · **Windows 原生 C# 客户端 + Android 客户端** · 单页界面、托盘/通知常驻、GitHub Release 自动升级
+> 绿色便携的 GitHub 访问加速工具 · **Windows 原生 C# 客户端 + Android 客户端** · 多标签界面、托盘/通知常驻、GitHub Release 自动升级
 
-GitHubGreen 把「线路优选、本地智能代理、Git 自动加速、Hosts 管理、镜像下载」集中在一个单页界面里，没有标签页、没有二级页面、没有二次确认弹窗。Windows 客户端使用 **C# / .NET Framework 4.8 WPF** 原生实现，关闭窗口后驻留系统托盘；Android 客户端使用 **Kotlin + DNS-only `VpnService`**，以前台通知保活。所有桌面配置、备份与下载文件保存在程序旁，删除文件夹即可带走或清理。
+GitHubGreen 把「线路优选、本地智能代理、Git 自动加速、Hosts 管理、镜像下载」集中在一个界面里。Windows 客户端使用 **C# / .NET Framework 4.8 WPF** 原生实现，界面拆分为 4 个清晰标签页（加速 / 优选线路 / 镜像与下载 / 设置与更新），没有二级页面、没有二次确认弹窗，关闭窗口后驻留系统托盘；Android 客户端使用 **Kotlin + DNS-only `VpnService`**，以前台通知保活，保持单页滚动布局。所有桌面配置、备份与下载文件保存在程序旁，删除文件夹即可带走或清理。
 
 <p>
   <img src="docs/screenshots/android.png" alt="GitHubGreen Android 端单页界面" width="330">
@@ -19,7 +19,7 @@ GitHubGreen 把「线路优选、本地智能代理、Git 自动加速、Hosts �
 
 ## 技术栈
 
-- **Windows 客户端**：**C# + WPF，目标框架 .NET Framework 4.8**（仅支持 Windows 10 及以上；Windows 10 已内置该运行时），核心逻辑位于 `GitHubGreen.Core`（同时支持 `net48`/`net8.0` 编译与测试），App 将 Core 源码链接编译为单个 `GitHubGreen.exe`（约 300 KB，zip 约 185 KB），不使用任何第三方运行时 DLL，也无需额外安装 .NET 运行时。JSON 持久化与 GitHub API 解析使用内置的轻量 JSON 读写器；系统托盘使用 `NotifyIcon`；单实例通过命名 Mutex + EventWaitHandle 激活已有窗口；界面为单页 WPF + 深绿色主题与内联 Toast，不使用任何浏览器/WebView 运行时。
+- **Windows 客户端**：**C# + WPF，目标框架 .NET Framework 4.8**（仅支持 Windows 10 及以上；Windows 10 已内置该运行时），核心逻辑位于 `GitHubGreen.Core`（同时支持 `net48`/`net8.0` 编译与测试），App 将 Core 源码链接编译为单个 `GitHubGreen.exe`（约 300 KB，zip 约 185 KB），不使用任何第三方运行时 DLL，也无需额外安装 .NET 运行时。JSON 持久化与 GitHub API 解析使用内置的轻量 JSON 读写器；系统托盘使用 `NotifyIcon`；单实例通过命名 Mutex + EventWaitHandle 激活已有窗口；界面为 4 标签页 WPF + 深绿色主题与内联 Toast，不使用任何浏览器/WebView 运行时。
 - **Android 客户端**：**Kotlin + Android SDK + WebView**。加速采用 **DNS-only `VpnService`**（只把虚拟 DNS 地址 `10.111.222.2/32` 路由进 TUN，不转发其他流量），由**前台服务 + 常驻通知**保活；线路测速、镜像检测、下载器均在 Kotlin 中实现，界面是与桌面端同一设计语言的单页 WebView。
 - **为什么这样选型？** Windows 端需要本地 HTTP CONNECT 代理、Hosts 提权、Git 配置备份还原、GitHub Release 自更新与托盘常驻，C# + .NET Framework 4.8/WPF 可直接使用系统 API 与异步网络栈，且 Windows 10 及以上自带 4.8 运行时，产物只有约 185 KB；Android 端需要原生 `VpnService`、前台通知、DNS 报文处理与 MediaStore 下载，因此使用原生 Kotlin。两端共享的是设计与功能边界，而不是强行共用一套壳。
 
@@ -27,7 +27,7 @@ GitHubGreen 把「线路优选、本地智能代理、Git 自动加速、Hosts �
 
 | 模块 | 说明 |
 | --- | --- |
-| 单页界面 | 所有功能在一个页面：一键加速、三个加速通道、优选线路、镜像解析/下载、下载任务、设置、检查更新与退出。没有侧边栏、标签页、二级页面或二次确认弹窗。 |
+| 界面布局 | Windows 使用 4 个标签页：**加速**（一键操作与三个通道）、**优选线路**（完整线路表）、**镜像与下载**（镜像解析/下载任务）、**设置与更新**（端口、自定义镜像、更新、目录与退出）；顶部状态栏与托盘始终可用，无二级页面或二次确认弹窗。Android 保持单页滚动界面。 |
 | 线路优选 | GitHub520 快照 + AliDNS / DNSPod / Cloudflare / Google DoH + 本机 DNS + 已知节点；逐个进行 **TLS 握手（含证书/主机名校验）+ 真实 HTTPS GET** 验证；记录主 IP 与最多 8 个备用 IP；结果自动持久化。 |
 | 本地智能代理（Windows） | 仅监听 `127.0.0.1:17890`；HTTPS 走 `CONNECT`，端到端加密，不装证书、不中间人解密；连接前 HTTPS 预检，失败自动切换备用 IP，再回退系统 DNS；失败 IP 冷却 30 秒，可用 IP 缓存 90 秒；提供只加速 GitHub 的 PAC。 |
 | 一键加速（Windows） | 测速 → 启动代理 → 配置 Git。不修改 Hosts 与系统代理；停止或退出时自动还原 Git 配置。 |
@@ -44,7 +44,7 @@ GitHubGreen 把「线路优选、本地智能代理、Git 自动加速、Hosts �
 
 ## 自动升级（GitHub Release 产物）
 
-- **Windows 端**：界面底部设置区点击「检查更新」，或点击「下载并安装」。检查通过 GitHub API 读取 `jiangood/GitHubGreen` 的最新 Release；若有更高版本：下载 `GitHubGreen-<版本>-windows-amd64.zip`，从 Release 附件 `SHA256SUMS.txt` 取对应 SHA-256 并校验，随后重命名正在运行的 exe 为 `.old-*`，解压新 exe 到原位置，点击「立即重启」后替换生效；下次启动自动清理 `.old-*`。更新失败不会破坏当前正在运行的程序。
+- **Windows 端**：「设置与更新」标签页点击「检查更新」，或点击「下载并安装」。检查通过 GitHub API 读取 `jiangood/GitHubGreen` 的最新 Release；若有更高版本：下载 `GitHubGreen-<版本>-windows-amd64.zip`，从 Release 附件 `SHA256SUMS.txt` 取对应 SHA-256 并校验，随后重命名正在运行的 exe 为 `.old-*`，解压新 exe 到原位置，点击「立即重启」后替换生效；下次启动自动清理 `.old-*`。更新失败不会破坏当前正在运行的程序。
 - **Android 端**：应用启动时后台检查最新 Release；发现更高版本且存在 `-android.apk` 资产时，顶部显示「发现新版本 vX」提示与「下载更新」按钮；点击通过浏览器下载 GitHub Release 中的签名 APK，直接覆盖安装即可保留数据与设置（使用同一签名密钥）。
 - 更新源固定为 GitHub Release 资产，不依赖任何额外的更新服务器或本地上传。
 
@@ -54,25 +54,25 @@ GitHubGreen 把「线路优选、本地智能代理、Git 自动加速、Hosts �
 
 | 文件 | 说明 |
 | --- | --- |
-| `dist/GitHubGreen-2.0.2-windows-amd64.zip` | Windows 10+ x64 绿色版（约 185 KB；C# WPF 单文件 `GitHubGreen.exe`，含托盘） |
-| `dist/GitHubGreen-2.0.2-android.apk` | Android 10+ APK（自签名 release 构建，约 2.2 MB） |
+| `dist/GitHubGreen-2.1.0-windows-amd64.zip` | Windows 10+ x64 绿色版（约 185 KB；C# WPF 单文件 `GitHubGreen.exe`，含托盘） |
+| `dist/GitHubGreen-2.1.0-android.apk` | Android 10+ APK（自签名 release 构建，约 2.2 MB） |
 | `dist/SHA256SUMS.txt` | 上述产物的 SHA-256 校验值 |
 
 Release 页面：<https://github.com/jiangood/GitHubGreen/releases>
 
 ### Windows
 
-1. 解压 `GitHubGreen-2.0.2-windows-amd64.zip` 到任意可写目录。
+1. 解压 `GitHubGreen-2.1.0-windows-amd64.zip` 到任意可写目录。
 2. 双击 **`GitHubGreen.exe`**。主界面打开，同时任务栏通知区域出现 **GitHubGreen 托盘图标**。
 3. 点击 **一键加速**。之后关闭窗口不会停止程序——它会隐藏到系统托盘，本地代理与 Git 配置继续生效。
 4. 左键单击托盘图标可重新打开主界面；右键菜单可直接「启动加速 / 停止加速」或「退出 GitHubGreen」。
-5. 退出：托盘菜单「退出 GitHubGreen」，或界面底部设置区的「退出程序」。程序会停止本地代理、还原 Git 配置、保存状态并移除托盘图标。
+5. 退出：托盘菜单「退出 GitHubGreen」，或「设置与更新」标签页的「退出程序」。程序会停止本地代理、还原 Git 配置、保存状态并移除托盘图标。
 
 > 未签名个人工具首次运行可能触发 SmartScreen 提示，确认来源后可选择「更多信息 → 仍要运行」。若异常退出后 Git 仍指向旧代理，重新打开程序，在「Git 自动加速」卡片点击「还原 Git 配置」即可。
 
 ### Android
 
-1. 将 `GitHubGreen-2.0.2-android.apk` 传到手机，允许「安装未知来源应用」后安装（要求 Android 10 及以上，arm64/arm/x86 通用）。
+1. 将 `GitHubGreen-2.1.0-android.apk` 传到手机，允许「安装未知来源应用」后安装（要求 Android 10 及以上，arm64/arm/x86 通用）。
 2. 首次打开会请求通知权限——请允许，以便前台服务通知常驻（Android 13+ 若拒绝，服务仍可运行，但通知栏可能不显示）。
 3. 点击 **开启 DNS 加速**：
    - 若尚未测速，会先自动测速（约 15–25 秒），随后弹出系统 VPN 授权对话框；
@@ -89,9 +89,16 @@ Release 页面：<https://github.com/jiangood/GitHubGreen/releases>
 - 下载任务在应用进程内运行，保存到系统「下载/GitHubGreen」；任务记录不跨进程持久化，文件本身会保留。下载完成可点「打开」交给系统处理。
 - 该 APK 使用仓库内自签名密钥（`android/keystore/githubgreen.jks`，口令 `githubgreen`）签名，仅用于演示与个人使用，上架应用商店需替换为你自己的发布密钥。
 
-## 使用指南（单页界面）
+## 使用指南（标签页界面）
 
-整个界面从上到下依次是：**一键操作与状态 → 加速通道 → 优选线路 + 镜像下载/下载任务 → 设置**。没有菜单跳转，所有按钮都在同一页。
+Windows 端把功能拆成 4 个标签页，顶部状态栏（版本/加速状态）与底部提示固定可见：
+
+1. **加速**：一键加速/停止/重新测速，以及「本地智能代理」「Git 自动加速」「Hosts 加速」三个通道卡片。
+2. **优选线路**：完整的域名线路表（IP、来源、延迟、状态与失败原因）。
+3. **镜像与下载**：左侧镜像链接解析、镜像状态与自定义提示，右侧下载任务与进度，左右并排。
+4. **设置与更新**：代理端口、自动加速、自定义镜像、检查/安装更新、数据/下载目录与退出程序。
+
+Android 端保持单页滚动界面。
 
 ### 一键加速（Windows）
 
@@ -101,7 +108,7 @@ Release 页面：<https://github.com/jiangood/GitHubGreen/releases>
 - **curl 等工具**：`curl -x http://127.0.0.1:17890 https://github.com/...`（以界面显示的端口为准，默认 `17890`）。
 - **浏览器**：把 HTTP 代理设为 `127.0.0.1:17890`，或更推荐使用仅对 GitHub 生效的 PAC 地址 `http://127.0.0.1:17890/pac`（点击「本地智能代理」卡片中的「PAC 地址」即可复制）。本地代理不会自动修改系统代理，以免影响其他网络流量与已有代理软件。
 - **停止加速**：停止代理并还原 Git 配置；Hosts 区块是独立开关，需要单独点「移除」。
-- **退出程序**：界面底部设置区的「退出程序」或托盘菜单；正常退出同样会停止代理并还原 Git。
+- **退出程序**：「设置与更新」标签页的「退出程序」或托盘菜单；正常退出同样会停止代理并还原 Git。
 
 ### Hosts 加速（Windows 可选）
 
@@ -141,7 +148,7 @@ windows/
 ├── Directory.Build.props                 # 版本号从根 VERSION 读取
 ├── src/
 │   ├── GitHubGreen.Core/                 # 核心逻辑（net8.0;net48，扫描/代理/Hosts/Git/下载/更新）
-│   └── GitHubGreen.App/                  # WPF 单页客户端 + 托盘（net48，链接 Core 源码编译为单 exe）
+│   └── GitHubGreen.App/                  # WPF 多标签客户端 + 托盘（net48，链接 Core 源码编译为单 exe）
 └── tests/GitHubGreen.Core.Tests/         # xUnit 单元测试（net8.0;net48）
 android/                                  # Kotlin + Android SDK 项目
 scripts/
