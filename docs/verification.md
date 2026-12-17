@@ -80,6 +80,20 @@ a8eea631033e511389539118335c00dcb7e891a39c03f82007c5afebb1321e5c  GitHubGreen-2.
 - Release 只包含上述 2 个平台产物 + `SHA256SUMS.txt`，没有 Linux 产物；`/releases/latest` 的版本号与资产命名（`GitHubGreen-<版本>-windows-amd64.zip` / `GitHubGreen-<版本>-android.apk`）与 Windows/Android 客户端自动更新查找规则一致。
 - 本地以干净环境变量验证发布脚本不依赖固定路径：`DOTNET`、`JAVA_HOME`、`ANDROID_HOME` 均由环境提供；`VERSION` 文件同时驱动 Windows MSBuild 版本与 Android `versionName`/`versionCode`。
 
+### v2.0.1 发布（代理预检修复）
+
+- 提交 `3fb8f26`（`fix: validate proxy preflight with raw TLS and release v2.0.1`）推送到 `main` 并打标签 `v2.0.1`。
+- **CI（main）**：run [`49959697999`](https://github.com/jiangood/GitHubGreen/actions/runs/49959697999) 成功（`windows-latest` C# 测试/WPF 编译 + `ubuntu-latest` 打包均通过）。
+- **Release（v2.0.1）**：run [`49959698475`](https://github.com/jiangood/GitHubGreen/actions/runs/49959698475) 成功；页面：<https://github.com/jiangood/GitHubGreen/releases/tag/v2.0.1>。
+- Release 附件（只包含 Windows zip、Android APK、SHA256SUMS.txt）：
+
+```text
+746767c7aa30a4cf3a019eaf2d957b68a69a4c9c204b2232e0ee2945476ea687  GitHubGreen-2.0.1-windows-amd64.zip  (60,928,185 bytes)
+311f5b2f928457421d619037cfad82016297628f766e6db5d9e4e18c55a1c770  GitHubGreen-2.0.1-android.apk         (2,273,294 bytes)
+```
+
+- `/releases/latest` 指向 `v2.0.1`；资产命名与 Windows/Android 自动更新规则一致，不含任何 Linux 产物。
+
 ## 5. 未在本容器执行的项目
 
 - WPF 窗口在 Windows 桌面的实际显示、DPI 缩放、托盘左键/右键菜单、关闭窗口隐藏到托盘。
