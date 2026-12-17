@@ -75,7 +75,7 @@ jobs:
       - name: Install build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y zip unzip dbus binutils-mingw-w64-x86-64 >/dev/null
+          sudo apt-get install -y zip unzip dbus gcc-mingw-w64-x86-64 >/dev/null
 
       - name: Cache Gradle wrapper & dependencies
         uses: actions/cache@v4

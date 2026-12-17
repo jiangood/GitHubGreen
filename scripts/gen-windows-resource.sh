@@ -25,5 +25,8 @@ sed -e "s/^FILEVERSION .*/FILEVERSION ${MAJOR},${MINOR},${PATCH},0/" \
     -e "s/\"FileVersion\", \"[^\"]*\"/\"FileVersion\", \"${VERSION}\"/" \
     -e "s/\"ProductVersion\", \"[^\"]*\"/\"ProductVersion\", \"${VERSION}\"/" \
     assets/resource.rc > "$TMP_RC"
-"$WINDRES" --codepage=65001 -I assets -i "$TMP_RC" -O coff -o rsrc_windows_amd64.syso
-echo "已生成 Windows 资源 rsrc_windows_amd64.syso (version ${VERSION})"
+if "$WINDRES" --codepage=65001 -I assets -i "$TMP_RC" -O coff -o rsrc_windows_amd64.syso; then
+  echo "已生成 Windows 资源 rsrc_windows_amd64.syso (version ${VERSION})"
+else
+  echo "警告: windres 生成资源失败，保留仓库中已提交的 rsrc_windows_amd64.syso（Windows 文件版本信息可能不是 ${VERSION}）" >&2
+fi
