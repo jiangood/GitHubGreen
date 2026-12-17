@@ -57,7 +57,15 @@ d91cddc0da6b4e0228f9f3c779d6dff8219fc8f3385475ba23c86acac1098828  GitHubGreen-2.
 
 ### 2.2.0（Android 应用内更新）
 
-- 待推送并打标签 `v2.2.0` 后补充 CI/Release run 编号、Windows Runner 测试结果与 Release 附件校验值。
+- 提交 `9cd72c9`（`feat(android): in-app update download, SHA-256 verify and installer flow v2.2.0`）推送到 `main` 并打标签 `v2.2.0`。
+- **CI（main）**：run [`49973440598`](https://github.com/jiangood/GitHubGreen/actions/runs/49973440598) 成功（`windows-latest` 的 C# 测试/WPF 编译与 `ubuntu-latest` 打包均通过）。
+- **Release（v2.2.0）**：run [`49973781685`](https://github.com/jiangood/GitHubGreen/actions/runs/49973781685) 成功（约 1 分 31 秒）；页面：<https://github.com/jiangood/GitHubGreen/releases/tag/v2.2.0>。
+- Release 附件（仅 Windows zip、Android APK、`SHA256SUMS.txt`）：
+
+```text
+10ff00097f117f3f64d7d0741357e895b83d7b7a89355ae7a8a8853ed0a0797e  GitHubGreen-2.2.0-windows-amd64.zip  (190,697 bytes)
+253e6f9348de616e60ab79437ed3b9111c8fcd4000d3c7cc5a0ed40857d6ed0e  GitHubGreen-2.2.0-android.apk         (2,295,214 bytes)
+```
 
 ### 2.1.1（紧凑窗口）
 
