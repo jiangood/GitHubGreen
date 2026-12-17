@@ -186,6 +186,9 @@ internal sealed class ScrollHost : Panel
         {
             int scrollbarReserve = 10;
             int width = Math.Max(160, ClientSize.Width - Padding.Horizontal - scrollbarReserve);
+            var limit = new Size(width, 0);
+            if (_content.MinimumSize != limit) _content.MinimumSize = limit;
+            if (_content.MaximumSize != limit) _content.MaximumSize = limit;
             if (_content.Width != width)
             {
                 _content.Width = width;

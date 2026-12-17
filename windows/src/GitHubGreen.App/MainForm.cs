@@ -249,6 +249,7 @@ public sealed class MainForm : Form
     private void BuildUi()
     {
         // Sidebar.
+        _sidebar.Dock = DockStyle.Left;
         _sidebar.Width = 208;
         _navMain.Text = "一键加速";
         _navMain.IconKind = IconKind.Bolt;
