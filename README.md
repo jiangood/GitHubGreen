@@ -2,7 +2,7 @@
 
 > 绿色便携的 GitHub 访问加速工具 · **Windows 原生 C# 客户端（仅 Hosts 模式）+ Android 客户端**
 
-GitHubGreen 把「线路优选、Hosts 管理」集中在一个界面里。Windows 客户端使用 **C# / .NET Framework 4.8 WPF** 原生实现，界面分为 2 个标签页（一键加速 / 设置与更新），使用 WPF 默认控件与默认样式，没有自定义主题壳、没有二级页面、没有二次确认弹窗，关闭窗口后驻留系统托盘；加速只支持 **Hosts 模式**，不启动本地代理、不修改 Git 配置。Android 客户端使用 **Kotlin + DNS-only `VpnService`**，以前台通知保活，保持单页滚动布局。所有桌面状态与备份保存在程序旁，删除文件夹即可带走或清理。
+GitHubGreen 把「线路优选、Hosts 管理」集中在一个界面里。Windows 客户端使用 **C# / .NET Framework 4.8 Windows Forms** 原生实现，界面分为 2 个标签页（一键加速 / 设置与更新），使用 WinForms 默认控件与默认样式，没有自定义主题壳、没有二级页面、没有二次确认弹窗、不驻留托盘，关闭窗口即退出程序；加速只支持 **Hosts 模式**，不启动本地代理、不修改 Git 配置。Android 客户端使用 **Kotlin + DNS-only `VpnService`**，以前台通知保活，保持单页滚动布局。所有桌面状态与备份保存在程序旁，删除文件夹即可带走或清理。
 
 <p>
   <img src="docs/screenshots/android.png" alt="GitHubGreen Android 端单页界面" width="330">
@@ -12,31 +12,31 @@ GitHubGreen 把「线路优选、Hosts 管理」集中在一个界面里。Windo
 
 | 平台 | 实现 | 产物 |
 | --- | --- | --- |
-| Windows 10+ x64 | C# / .NET Framework 4.8 WPF 原生客户端（`GitHubGreen.Core` 核心库 + `GitHubGreen.App` 界面/托盘） | `GitHubGreen-<版本>-windows-amd64.zip`（单文件绿色版，约 185 KB） |
+| Windows 10+ x64 | C# / .NET Framework 4.8 Windows Forms 原生客户端（`GitHubGreen.Core` 核心库 + `GitHubGreen.App` 界面） | `GitHubGreen-<版本>-windows-amd64.zip`（单文件绿色版，约 150 KB） |
 | Android 10+ | Kotlin 原生应用 + WebView 单页界面 + `VpnService` | `GitHubGreen-<版本>-android.apk`（Release 签名） |
 
 > 当前版本只发布 Windows 桌面端与 Android 端；不再提供 Linux 桌面版及 Linux 构建产物。
 
 ## 技术栈
 
-- **Windows 客户端**：**C# + WPF，目标框架 .NET Framework 4.8**（仅支持 Windows 10 及以上；Windows 10 已内置该运行时），核心逻辑位于 `GitHubGreen.Core`（同时支持 `net48`/`net8.0` 编译与测试），App 将 Core 源码链接编译为单个 `GitHubGreen.exe`（约 250 KB，zip 约 150 KB），不使用任何第三方运行时 DLL，也无需额外安装 .NET 运行时。JSON 持久化与 GitHub API 解析使用内置的轻量 JSON 读写器；系统托盘使用 `NotifyIcon`；单实例通过命名 Mutex + EventWaitHandle 激活已有窗口；界面为 WPF 默认控件与默认样式，不使用任何自定义主题、浏览器或 WebView 运行时。
+- **Windows 客户端**：**C# + Windows Forms，目标框架 .NET Framework 4.8**（仅支持 Windows 10 及以上；Windows 10 已内置该运行时），核心逻辑位于 `GitHubGreen.Core`（同时支持 `net48`/`net8.0` 编译与测试），App 将 Core 源码链接编译为单个 `GitHubGreen.exe`（约 150 KB，zip 约 100 KB），不使用任何第三方运行时 DLL，也无需额外安装 .NET 运行时。JSON 持久化与 GitHub API 解析使用内置的轻量 JSON 读写器；单实例通过命名 Mutex + EventWaitHandle 激活已有窗口；界面为 WinForms 默认控件与默认样式，不使用任何自定义主题、托盘、浏览器或 WebView 运行时。
 - **Android 客户端**：**Kotlin + Android SDK + WebView**。加速采用 **DNS-only `VpnService`**（只把虚拟 DNS 地址 `10.111.222.2/32` 路由进 TUN，不转发其他流量），由**前台服务 + 常驻通知**保活；线路测速、镜像检测、下载器均在 Kotlin 中实现，界面是与桌面端同一设计语言的单页 WebView。
-- **为什么这样选型？** Windows 端只需要 Hosts 写入与 UAC 提权、线路优选、托盘常驻和简单更新提示，C# + .NET Framework 4.8/WPF 可直接使用系统 API 与异步网络栈，且 Windows 10 及以上自带 4.8 运行时，产物只有约 185 KB；Android 端需要原生 `VpnService`、前台通知、DNS 报文处理与 MediaStore 下载，因此使用原生 Kotlin。两端共享的是设计与功能边界，而不是强行共用一套壳。
+- **为什么这样选型？** Windows 端只需要 Hosts 写入与 UAC 提权、线路优选和简单更新提示，C# + .NET Framework 4.8 WinForms 可直接使用系统 API 与异步网络栈，且 Windows 10 及以上自带 4.8 运行时，产物很小；Android 端需要原生 `VpnService`、前台通知、DNS 报文处理与 MediaStore 下载，因此使用原生 Kotlin。两端共享的是设计与功能边界，而不是强行共用一套壳。
 
 ## 功能特性
 
 | 模块 | 说明 |
 | --- | --- |
-| 界面布局 | Windows 使用 2 个标签页：**一键加速**（状态标题、单一主按钮、线路/Hosts 指标，以及可折叠的「Hosts 详情与备份」「优选线路」）、**设置与更新**（更新提示、数据目录与退出）；界面全部采用 WPF 默认控件与默认样式。Android 保持单页滚动界面。 |
+| 界面布局 | Windows 使用 2 个标签页：**一键加速**（状态标题、单一主按钮、线路/Hosts 指标，以及「Hosts 详情与备份」「优选线路」分组）、**设置与更新**（更新提示、数据目录与退出）；界面全部采用 WinForms 默认控件与默认样式。Android 保持单页滚动界面。 |
 | 线路优选 | GitHub520 快照 + AliDNS / DNSPod / Cloudflare / Google DoH + 本机 DNS + 已知节点；逐个进行 **TLS 握手（含证书/主机名校验）+ 真实 HTTPS GET** 验证；记录主 IP 与最多 8 个备用 IP；结果自动持久化。 |
 | Hosts 加速（Windows，唯一加速模式） | 只替换 `# GitHubGreen Start/End` 区块，外部记录逐字节保留；修改前自动备份（保留最近 30 份），卡片内下拉选择并恢复；写入系统 Hosts 时自动通过 UAC 重新启动自身提权，只在该辅助进程内改 hosts 并回传状态。 |
 | 一键加速（Windows） | 单一主按钮按状态切换：「一键加速」（线路优选 → 写入系统 Hosts）/「停止加速」（移除标记区块）；次要按钮为「仅测速」或「更新 Hosts」。不启动本地代理、不修改 Git 配置、不修改系统代理、不安装证书。 |
-| Windows 持久性（托盘） | 关闭窗口仅隐藏到系统托盘，Hosts 加速继续生效；左键单击托盘图标打开主界面，右键菜单可「启动/停止加速」「退出 GitHubGreen」。 |
+| Windows 关闭行为 | 不驻留系统托盘；关闭窗口或点击「退出程序」即退出进程，已写入的 Hosts 标记区块保持原状，可手动移除或再次打开程序停止加速。再次启动 exe 时会唤起已有实例窗口。 |
 | Windows 更新提示 | 从公开仓库 `jiangood/GitHubGreen` 的最新 GitHub Release 读取 Windows 更新包下载地址，在界面显示链接并可打开默认浏览器；由用户手动下载、解压覆盖并重启，应用内不下载、不校验、不替换程序。 |
 | Android DNS 加速 | 免 Root。基于 `VpnService` 的 DNS-only 方案：GitHub 域名由本地返回优选 IP，其他域名转发到当前网络 DNS（并带公共 DNS 回退），**普通流量不经过 VPN**。A/AAAA/HTTPS 查询分别处理，IPv4 优先。 |
 | Android 持久性 | VPN 服务运行在前台并显示常驻通知；按 Home 或返回键后服务与 DNS 加速继续运行，通知可随时回到控制台或停止。`START_STICKY` 提高被系统回收后的恢复概率。 |
 | Android 其他功能 | 单页界面内完成线路测速、镜像转换、系统下载（保存到「下载/GitHubGreen」）、下载任务管理（取消/重试/打开/移除）、自定义镜像；检测「私人 DNS」并给出跳转关闭入口；**应用内更新**（后台检查 GitHub Release、应用内下载 APK、进度显示、SHA-256 校验、调起系统安装器覆盖升级）。 |
-| 绿色便携（Windows） | 单文件 `GitHubGreen.exe`（约 250 KB），仅支持 Windows 10 及以上，依赖系统内置的 .NET Framework 4.8，无需额外安装运行时；默认数据目录为程序旁 `GitHubGreen-data/`，不可写时回退到 `%LOCALAPPDATA%\GitHubGreen`。Android 使用系统标准安装与 MediaStore 下载目录。 |
+| 绿色便携（Windows） | 单文件 `GitHubGreen.exe`（约 150 KB），仅支持 Windows 10 及以上，依赖系统内置的 .NET Framework 4.8，无需额外安装运行时；默认数据目录为程序旁 `GitHubGreen-data/`，不可写时回退到 `%LOCALAPPDATA%\GitHubGreen`。Android 使用系统标准安装与 MediaStore 下载目录。 |
 | 本地安全 | Windows 加速只修改标明 `# GitHubGreen Start/End` 的 Hosts 区块，提权仅接受带严格校验的标记区块，修改前自动备份；Windows 更新仅提供官方 Release 下载地址，不自动下载或执行任何更新文件。 |
 
 ## 更新方式（GitHub Release 产物）
@@ -51,25 +51,25 @@ GitHubGreen 把「线路优选、Hosts 管理」集中在一个界面里。Windo
 
 | 文件 | 说明 |
 | --- | --- |
-| `dist/GitHubGreen-2.3.1-windows-amd64.zip` | Windows 10+ x64 绿色版（C# WPF 单文件 `GitHubGreen.exe`，含托盘，仅 Hosts 模式） |
-| `dist/GitHubGreen-2.3.1-android.apk` | Android 10+ APK（自签名 release 构建，约 2.2 MB） |
+| `dist/GitHubGreen-2.4.0-windows-amd64.zip` | Windows 10+ x64 绿色版（C# WinForms 单文件 `GitHubGreen.exe`，仅 Hosts 模式） |
+| `dist/GitHubGreen-2.4.0-android.apk` | Android 10+ APK（自签名 release 构建，约 2.2 MB） |
 | `dist/SHA256SUMS.txt` | 上述产物的 SHA-256 校验值 |
 
 Release 页面：<https://github.com/jiangood/GitHubGreen/releases>
 
 ### Windows
 
-1. 解压 `GitHubGreen-2.3.1-windows-amd64.zip` 到任意可写目录。
-2. 双击 **`GitHubGreen.exe`**。主界面打开，同时任务栏通知区域出现 **GitHubGreen 托盘图标**。
-3. 在「一键加速」标签页点击主按钮 **一键加速**：自动优选线路并写入系统 Hosts（非管理员时会弹出 UAC 授权）。开启后主按钮变为 **停止加速**，次要按钮变为 **更新 Hosts**。关闭窗口不会退出——程序隐藏到系统托盘，Hosts 加速继续生效。
-4. 左键单击托盘图标可重新打开主界面；右键菜单可直接「启动加速 / 停止加速」或「退出 GitHubGreen」。
-5. 停止加速：点击「停止加速」或卡片中的「移除」，仅移除 GitHubGreen 标记区块。退出：托盘菜单「退出 GitHubGreen」或「设置与更新」标签页的「退出程序」。
+1. 解压 `GitHubGreen-2.4.0-windows-amd64.zip` 到任意可写目录。
+2. 双击 **`GitHubGreen.exe`** 打开主界面（不驻留托盘）。
+3. 在「一键加速」标签页点击主按钮 **一键加速**：自动优选线路并写入系统 Hosts（非管理员时会弹出 UAC 授权）。开启后主按钮变为 **停止加速**，次要按钮变为 **更新 Hosts**。
+4. 停止加速：点击「停止加速」，仅移除 GitHubGreen 标记区块。
+5. 退出：直接关闭窗口，或点击「设置与更新」标签页的「退出程序」；已写入的 Hosts 标记区块保持原状。
 
 > 未签名个人工具首次运行可能触发 SmartScreen 提示，确认来源后可选择「更多信息 → 仍要运行」。
 
 ### Android
 
-1. 将 `GitHubGreen-2.3.1-android.apk` 传到手机，允许「安装未知来源应用」后安装（要求 Android 10 及以上，arm64/arm/x86 通用）。
+1. 将 `GitHubGreen-2.4.0-android.apk` 传到手机，允许「安装未知来源应用」后安装（要求 Android 10 及以上，arm64/arm/x86 通用）。
 2. 首次打开会请求通知权限——请允许，以便前台服务通知常驻（Android 13+ 若拒绝，服务仍可运行，但通知栏可能不显示）。
 3. 点击 **开启 DNS 加速**：
    - 若尚未测速，会先自动测速（约 15–25 秒），随后弹出系统 VPN 授权对话框；
@@ -89,9 +89,9 @@ Release 页面：<https://github.com/jiangood/GitHubGreen/releases>
 
 ## 使用指南（Windows 标签页界面）
 
-Windows 端把功能精简为 2 个标签页，顶部显示版本与加速状态，底部显示状态提示，全部使用 WPF 默认控件样式：
+Windows 端把功能精简为 2 个标签页，顶部显示版本与加速状态，底部状态栏显示操作提示，全部使用 WinForms 默认控件样式：
 
-1. **一键加速**：顶部为状态标题与说明，主按钮按状态切换「一键加速 / 停止加速」，次要按钮为「仅测速 / 更新 Hosts」；下方三项指标显示可用线路、Hosts 状态与最近测速。折叠区「Hosts 详情与备份」提供 hosts 路径、备份恢复下拉框与说明；折叠区「优选线路」展示完整线路表（域名、来源、IP、延迟、状态与失败原因）。
+1. **一键加速**：顶部为状态标题与说明，主按钮按状态切换「一键加速 / 停止加速」，次要按钮为「仅测速 / 更新 Hosts」；下方三项指标显示可用线路、Hosts 状态与最近测速。分组「Hosts 详情与备份」提供 hosts 路径、备份恢复下拉框与说明；分组「优选线路」以列表展示域名、来源、IP、延迟、状态与失败原因。
 2. **设置与更新**：检查更新、显示下载地址与「打开下载页」；显示数据目录并可打开或退出程序。
 
 ### 一键加速（Windows，Hosts 模式）
@@ -106,7 +106,7 @@ Windows 端把功能精简为 2 个标签页，顶部显示版本与加速状态
 
 - **检查更新**：通过 GitHub API 读取最新 Release；发现新版本时显示 Windows zip 下载地址，可点击「打开下载页」用默认浏览器打开；由用户手动下载、解压覆盖当前程序并重启。
 - **数据目录**：显示程序旁 `GitHubGreen-data/` 路径，可一键在资源管理器中打开。
-- **退出**：请使用托盘菜单或「退出程序」按钮，不要通过任务管理器强杀。
+- **退出**：直接关闭窗口或点击「退出程序」按钮即可退出；程序不驻留系统托盘。
 
 ## 构建、测试与发布
 
@@ -117,14 +117,14 @@ windows/
 ├── Directory.Build.props                 # 版本号从根 VERSION 读取
 ├── src/
 │   ├── GitHubGreen.Core/                 # 核心逻辑（net8.0;net48，扫描/Hosts/更新）
-│   └── GitHubGreen.App/                  # WPF 多标签客户端 + 托盘（net48，链接 Core 源码编译为单 exe）
+│   └── GitHubGreen.App/                  # WinForms 多标签客户端（net48，链接 Core 源码编译为单 exe）
 └── tests/GitHubGreen.Core.Tests/         # xUnit 单元测试（net8.0;net48）
 android/                                  # Kotlin + Android SDK 项目
 scripts/
 ├── build.sh                              # Windows zip + Android APK + SHA256SUMS.txt
-├── build-windows.sh                      # 发布 C# WPF 单文件 exe 并打包 zip
+├── build-windows.sh                      # 发布 C# WinForms 单文件 exe 并打包 zip
 ├── build-android.sh                      # 构建并签名 Release APK
-└── test.sh                               # Core 单元测试 + WPF 编译
+└── test.sh                               # Core 单元测试 + WinForms 编译
 .github/workflows/
 ├── ci.yml                                # Windows 测试 + Ubuntu 发行包构建
 └── release.yml                           # 标签/手动触发构建并发布 GitHub Release
@@ -136,14 +136,14 @@ VERSION                                   # 当前版本号（三端共享）
 
 工具链均从 `PATH` 或环境变量获取，不依赖任何本机固定路径：
 
-- `.NET 8 SDK`（仅作为编译 net48 WPF 的构建工具，开发使用 `8.0.404`；目标机器无需安装）
+- `.NET 8 SDK`（仅作为编译 net48 WinForms 的构建工具，开发使用 `8.0.404`；目标机器无需安装）
 - `zip`（或 `python3`）与 `sha256sum`
 - Android APK 可选：JDK 17+、Android SDK（platform 36、build-tools 35+）与网络或已缓存 Gradle 依赖
 
 ```bash
-./scripts/test.sh                                # Core 单元测试 + WPF 编译 + Android JS 语法检查
+./scripts/test.sh                                # Core 单元测试 + WinForms 编译 + Android JS 语法检查
 ./scripts/build.sh                               # 构建 Windows zip + Android APK + 校验和
-VERSION=2.3.1 ./scripts/build.sh                 # 临时覆盖版本号（构建前同步写入 VERSION）
+VERSION=2.4.0 ./scripts/build.sh                 # 临时覆盖版本号（构建前同步写入 VERSION）
 SKIP_ANDROID=1 ./scripts/build.sh                # 只构建 Windows 包
 DOTNET=/path/to/dotnet ANDROID_HOME=/path/to/sdk ./scripts/build.sh
 ```
@@ -154,7 +154,7 @@ DOTNET=/path/to/dotnet ANDROID_HOME=/path/to/sdk ./scripts/build.sh
 ### CI 与 Release 工作流
 
 - **`.github/workflows/ci.yml`**
-  - `windows` 任务：`windows-latest` 上执行 `./scripts/test.sh`（真实 Windows 环境编译 WPF，并分别运行 Core 的 `net8.0` 与 `net48` 单元测试）。
+  - `windows` 任务：`windows-latest` 上执行 `./scripts/test.sh`（真实 Windows 环境编译 WinForms，并分别运行 Core 的 `net8.0` 与 `net48` 单元测试）。
   - `package` 任务：`ubuntu-latest` 上安装 Android SDK/Gradle 缓存，执行 `./scripts/build.sh` 生成 Windows zip、Android APK 与 `SHA256SUMS.txt`，校验校验和后上传产物。
 - **`.github/workflows/release.yml`**
   - 推送 `v*` 标签触发，或 Actions → Release → Run workflow 手动填写版本号触发。
@@ -207,5 +207,5 @@ Android DNS-only VPN:
 - Hosts 加速受系统 DNS 缓存、浏览器安全 DNS（DoH）、VPN/代理软件影响；Android 必须关闭私人 DNS。
 - 公共镜像可用性受第三方状态影响；Android 下载失败会自动回退直连，重试按钮可重新发起。
 - Windows 更新包未签 Authenticode；客户端只提供 GitHub Release 下载地址并可选打开浏览器，不会自动下载或替换程序；用户手动下载后可对照 Release 附件 `SHA256SUMS.txt` 校验，再解压覆盖。
-- Windows 客户端目标为 .NET Framework 4.8（仅支持 Windows 10 及以上，Windows 10 已内置 .NET Framework 4.8，无需兼容更旧系统）。单文件 `GitHubGreen.exe` 约 250 KB，zip 约 150 KB，运行时没有第三方 DLL。
-- 当前自动化验证覆盖 Core 的 `net8.0` 与 `net48` 单元测试（`net48` 在 GitHub Windows Runner 上执行）、跨平台 WPF 编译与打包检查、Android 构建与模拟器验证；真实 Windows 桌面 UI、托盘鼠标交互与 UAC 弹窗需在 Windows 上人工/CI 运行（见 `docs/verification.md`）。
+- Windows 客户端目标为 .NET Framework 4.8（仅支持 Windows 10 及以上，Windows 10 已内置 .NET Framework 4.8，无需兼容更旧系统）。单文件 `GitHubGreen.exe` 约 150 KB，zip 约 100 KB，运行时没有第三方 DLL。
+- 当前自动化验证覆盖 Core 的 `net8.0` 与 `net48` 单元测试（`net48` 在 GitHub Windows Runner 上执行）、跨平台 WinForms 编译与打包检查、Android 构建与模拟器验证；真实 Windows 桌面 UI 与 UAC 弹窗需在 Windows 上人工/CI 运行（见 `docs/verification.md`）。

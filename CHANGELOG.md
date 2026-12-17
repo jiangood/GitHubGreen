@@ -1,5 +1,13 @@
 # 更新日志
 
+## [2.4.0] - 2026-12-17
+
+### Windows 客户端迁移 WinForms
+- Windows 界面由 WPF 全部迁移为 Windows Forms 默认控件：移除 `App.xaml`、`App.xaml.cs`、`MainWindow.xaml`、`MainWindow.xaml.cs`，新增 `Program.cs` 与 `MainForm.cs`，项目配置改为 `<UseWindowsForms>true</UseWindowsForms>` 并移除 WPF 引用。
+- 保持 2 个标签页与一键操作逻辑：主按钮在「一键加速 / 停止加速」间切换，次要按钮在「仅测速 / 更新 Hosts」间切换；Hosts 详情与备份、优选线路使用默认 GroupBox、ComboBox 与 ListView 展示，更新/目录/退出入口保留，操作提示改为底部状态栏。
+- 移除系统托盘：删除 `TrayController` 与 `NotifyIcon` 托盘图标及驻留逻辑，关闭窗口或点击「退出程序」即退出进程；保留单实例激活（再次运行 exe 会唤起已有窗口）和 Hosts 标记区块/UAC 提权写入。
+- 更新构建与测试脚本中的 WinForms 说明，同步版本号至 2.4.0。
+
 ## [2.3.1] - 2026-12-17
 
 ### Windows 界面与操作

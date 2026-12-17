@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build checks and unit tests for the Windows C# client and its Core library.
-# Runs on Linux (cross-targeted WPF compile) and on Windows (real target).
+# Runs on Linux (cross-targeted WinForms compile) and on Windows (real target).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -25,7 +25,7 @@ if [[ "${RUN_NET48_TESTS:-auto}" == "1" || ( "${RUN_NET48_TESTS:-auto}" == "auto
     -c Release -f net48 --nologo -p:Version="$VERSION"
 fi
 
-echo "==> dotnet build (WPF 客户端 net48)"
+echo "==> dotnet build (WinForms 客户端 net48)"
 "$DOTNET" build "$ROOT/windows/src/GitHubGreen.App/GitHubGreen.App.csproj" \
   -c Release --nologo -p:Version="$VERSION"
 

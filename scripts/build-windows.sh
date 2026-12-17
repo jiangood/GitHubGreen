@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the C# WPF Windows x64 portable package (.NET Framework 4.8 built into Windows 10+).
+# Build the C# WinForms Windows x64 portable package (.NET Framework 4.8 built into Windows 10+).
 # Requirements: .NET 8 SDK (DOTNET=... or dotnet on PATH), zip or python3 for archiving.
 # Decoupled from machine paths: override VERSION and DOTNET via environment variables.
 set -euo pipefail
@@ -22,7 +22,7 @@ OUT="$DIST/$NAME"
 mkdir -p "$DIST"
 rm -rf "$OUT" "$DIST/$NAME.zip"
 
-echo "==> 发布 C# WPF Windows 程序（.NET Framework 4.8，version=$VERSION）"
+echo "==> 发布 C# WinForms Windows 程序（.NET Framework 4.8，version=$VERSION）"
 "$DOTNET" publish "$ROOT/windows/src/GitHubGreen.App/GitHubGreen.App.csproj" \
   -c Release --no-self-contained \
   -p:DebugType=none -p:DebugSymbols=false \
@@ -43,21 +43,20 @@ cat > "$OUT/使用说明.txt" <<'TXT'
 GitHubGreen Windows 绿色版
 ==========================
 
-GitHubGreen 是 Windows 原生（C# / .NET Framework 4.8 WPF）的 GitHub Hosts 加速工具：
-绿色便携、单文件约 250 KB、不写注册表、不装服务（仅支持 Windows 10 及以上，系统自带 .NET Framework 4.8），
+GitHubGreen 是 Windows 原生（C# / .NET Framework 4.8 WinForms）的 GitHub Hosts 加速工具：
+绿色便携、单文件约 150 KB、不写注册表、不装服务（仅支持 Windows 10 及以上，系统自带 .NET Framework 4.8），
 所有状态与备份都保存在程序旁的 GitHubGreen-data 目录中（不可写时回退到当前用户的本地应用数据目录）。
 
 快速开始
 --------
 1. 解压整个文件夹到任意可写目录（不要只单独复制 exe，便于保存数据与备份）。
 2. 双击 GitHubGreen.exe（原生 Windows 桌面程序，无控制台窗口）。
-   首次启动会打开主界面（一键加速 / 设置与更新），同时在通知区域出现 GitHubGreen 托盘图标。
+   首次启动会打开主界面（一键加速 / 设置与更新），不驻留系统托盘。
 3. 在「一键加速」标签页点击「一键加速」：自动优选线路并写入系统 Hosts；开启后主按钮变为「停止加速」，次要按钮可「更新 Hosts」。
    写入系统 hosts 时通过 UAC 请求管理员授权，仅替换 "# GitHubGreen Start/End" 标记区块并自动备份。
-4. 点击窗口关闭按钮不会退出，程序驻留系统托盘、Hosts 加速继续生效；
-   左键单击托盘图标可重新打开主界面，右键菜单可启动/停止加速或退出。
-5. 退出时请使用托盘菜单「退出 GitHubGreen」或「设置与更新」标签页的「退出程序」；
-   可在界面中随时移除 Hosts 标记区块或恢复历史备份。
+4. 点击窗口关闭按钮或「退出程序」会直接退出进程（不驻留托盘）；
+   已写入的 Hosts 标记区块保持原状，再次打开程序可停止加速或更新 Hosts。
+5. 可在「设置与更新」标签页退出程序；Hosts 备份恢复位于「一键加速」页的「Hosts 详情与备份」分组。
 
 特性与边界
 ----------
@@ -66,7 +65,7 @@ GitHubGreen 是 Windows 原生（C# / .NET Framework 4.8 WPF）的 GitHub Hosts 
 * 优选线路：完整展示各 GitHub 域名的 IP、来源、延迟与状态。
 * 更新提示：从 GitHub Release 检查新版本并提供 Windows 安装包下载地址，
   可打开默认浏览器；由用户手动下载、解压覆盖并重启程序，应用内不下载也不自动替换。
-* 界面使用 Windows/WPF 默认控件与默认样式，尽量保持简单。
+* 界面使用 WinForms 默认控件与默认样式，不驻留系统托盘，尽量保持简单。
 * 数据目录：默认在 GitHubGreen.exe 旁创建 GitHubGreen-data/；状态、Hosts 备份保存在其中。
 * 未签名个人工具可能被 SmartScreen 提示，确认来源后可选择「更多信息 → 仍要运行」。
 * 详细说明与工作原理见 README.md。
