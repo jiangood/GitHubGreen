@@ -24,7 +24,7 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
-      - name: Core tests, WPF compile
+      - name: Core tests, WinForms compile
         shell: bash
         run: ./scripts/test.sh
 

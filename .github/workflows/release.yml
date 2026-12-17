@@ -109,7 +109,7 @@ jobs:
             test -f android/keystore/keystore.properties
           fi
 
-      - name: Test C# Core & WPF compile
+      - name: Test C# Core & WinForms compile
         run: ./scripts/test.sh
 
       - name: Build Windows zip, Android APK and checksums
