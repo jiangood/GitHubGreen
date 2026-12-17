@@ -20,16 +20,19 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import java.io.File
 
 class MainActivity : Activity() {
 
     companion object {
         private const val REQ_VPN = 1001
         private const val REQ_NOTIFICATIONS = 1002
+        private const val REQ_INSTALL_PERMISSION = 1003
         private const val TAG = "GitHubGreen"
     }
 
     private lateinit var webView: WebView
+    private var pendingInstallPermission = false
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -82,6 +85,83 @@ class MainActivity : Activity() {
             } else {
                 Engine.emitEvent("未开启 DNS 加速", "未授予 VPN 权限，系统 DNS 未被修改。", "warn")
             }
+        } else if (requestCode == REQ_INSTALL_PERMISSION) {
+            continuePendingInstall()
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        continuePendingInstall()
+    }
+
+    private fun continuePendingInstall() {
+        if (!pendingInstallPermission) return
+        pendingInstallPermission = false
+        if (packageManager.canRequestPackageInstalls()) {
+            val info = Engine.updateInfo
+            if (info.state == "ready" && info.apkName.isNotEmpty()) {
+                launchApkInstaller(info.apkName)
+            } else {
+                Engine.emitEvent("更新包状态已变化", "请返回应用重新下载或点击「立即安装」。", "warn")
+            }
+        } else {
+            Engine.emitEvent("未授予安装权限", "请在系统设置中允许 GitHubGreen 安装未知应用后再点击「立即安装」。", "warn")
+        }
+    }
+
+    private fun installUpdateApk() {
+        val info = Engine.updateInfo
+        if (info.state != "ready" || info.apkName.isEmpty()) {
+            Engine.emitEvent("无法安装更新", "更新包尚未下载并校验完成，请先点击「下载更新」。", "warn")
+            return
+        }
+        if (!packageManager.canRequestPackageInstalls()) {
+            pendingInstallPermission = true
+            try {
+                val intent = Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:$packageName"),
+                )
+                startActivityForResult(intent, REQ_INSTALL_PERMISSION)
+                Engine.emitEvent("需要安装权限", "请在系统设置中允许 GitHubGreen 安装未知应用，返回后会自动继续安装。", "info")
+            } catch (t: Throwable) {
+                pendingInstallPermission = false
+                Engine.emitEvent("无法打开安装权限设置", shortError(t), "error")
+            }
+            return
+        }
+        launchApkInstaller(info.apkName)
+    }
+
+    private fun launchApkInstaller(apkName: String) {
+        val file = File(File(filesDir, "updates"), apkName)
+        if (!file.isFile || file.length() <= 0) {
+            Engine.emitEvent("更新包不存在", "请重新点击「下载更新」后再安装。", "warn")
+            return
+        }
+        val uri = Uri.Builder()
+            .scheme("content")
+            .authority("$packageName.updateprovider")
+            .appendPath(apkName)
+            .build()
+        try {
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                clipData = ClipData.newRawUri("GitHubGreen APK", uri)
+            }
+            for (pkg in listOf(
+                "com.android.packageinstaller",
+                "com.google.android.packageinstaller",
+                "com.android.permissioncontroller",
+            )) {
+                runCatching { grantUriPermission(pkg, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            }
+            startActivity(intent)
+            Engine.emitEvent("正在安装更新", "请在系统安装界面确认覆盖安装；同签名升级会保留数据与设置。", "info")
+        } catch (t: Throwable) {
+            Engine.emitEvent("无法调起系统安装", shortError(t), "error")
         }
     }
 
@@ -158,6 +238,14 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun download(url: String, mirror: String): String = Engine.startDownload(url, mirror)
+
+        @JavascriptInterface
+        fun downloadUpdate(): String = Engine.startUpdateDownload()
+
+        @JavascriptInterface
+        fun installUpdate() {
+            runOnUiThread { installUpdateApk() }
+        }
 
         @JavascriptInterface
         fun cancelDownload(id: String) {

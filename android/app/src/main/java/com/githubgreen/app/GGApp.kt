@@ -6,5 +6,6 @@ class GGApp : Application() {
     override fun onCreate() {
         super.onCreate()
         Engine.init(this)
+        Engine.checkForUpdate()
     }
 }

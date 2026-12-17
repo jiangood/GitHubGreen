@@ -63,7 +63,14 @@
         </div>
         <div class="notice" id="update-notice" hidden>
           <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>
-          <div class="notice-body"><strong id="update-title">发现新版本</strong><span id="update-desc">点击右侧按钮前往 GitHub Release 下载 APK，安装后将保留数据并覆盖升级。</span></div>
+          <div class="notice-body">
+            <strong id="update-title">发现新版本</strong>
+            <span id="update-desc">点击「下载更新」在应用内下载 APK 并校验，随后点击「立即安装」覆盖升级。</span>
+            <div class="update-progress" id="update-progress" hidden>
+              <div class="progress-track" id="update-track" role="progressbar" aria-label="更新下载进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span class="progress-fill" id="update-fill"></span></div>
+              <div class="download-meta"><span class="mono" id="update-meta"></span></div>
+            </div>
+          </div>
           <button class="btn btn-primary btn-sm" type="button" id="btn-update-open">下载更新</button>
         </div>
         <div class="notice notice-warn" id="private-dns-notice" hidden>

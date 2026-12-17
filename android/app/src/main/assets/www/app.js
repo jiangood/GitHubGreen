@@ -400,9 +400,59 @@
     if (!box) return;
     const show = !!(u.hasUpdate && u.apkUrl);
     box.hidden = !show;
-    if (show) {
+    if (!show) return;
+    const st = u.state || 'available';
+    const pct = clamp(Number(u.progress) || 0, 0, 100);
+    const total = Number(u.total) || 0;
+    const done = Number(u.done) || 0;
+    const speed = Number(u.speed) || 0;
+    if (st === 'ready') {
+      setText('#update-title', `新版本 v${u.latestVersion} 已准备安装`);
+    } else {
       setText('#update-title', `发现新版本 v${u.latestVersion}（当前 v${u.currentVersion || ''}）`);
-      setText('#update-desc', '点击「下载更新」前往 GitHub Release 获取官方 APK；使用同一签名密钥，安装后直接覆盖升级并保留线路与设置。');
+    }
+    let desc;
+    if (st === 'downloading') {
+      const amount = total > 0 ? `${fmtBytes(done)} / ${fmtBytes(total)}` : fmtBytes(done);
+      desc = `正在应用内下载更新包… ${amount}${speed > 0 ? ' · ' + fmtRate(speed) : ''}`;
+    } else if (st === 'verifying') {
+      desc = '下载完成，正在校验 SHA-256…';
+    } else if (st === 'ready') {
+      desc = '更新包已下载并通过校验，点击「立即安装」调起系统安装界面；同签名覆盖升级会保留数据与设置。';
+    } else if (st === 'error') {
+      desc = `更新失败：${u.error || '请稍后重试'}；可点击「重试更新」重新下载。`;
+    } else {
+      desc = '点击「下载更新」在应用内下载 APK 并校验 SHA-256，随后点击「立即安装」覆盖升级，数据与设置会保留。';
+    }
+    setText('#update-desc', desc);
+    const btn = $('#btn-update-open');
+    if (btn) {
+      const busy = st === 'downloading' || st === 'verifying';
+      btn.disabled = busy;
+      btn.textContent = st === 'downloading' ? `下载中 ${Math.round(pct)}%`
+        : st === 'verifying' ? '校验中…'
+        : st === 'ready' ? '立即安装'
+        : st === 'error' ? '重试更新'
+        : '下载更新';
+    }
+    const prog = $('#update-progress');
+    if (prog) {
+      const visible = st === 'downloading' || st === 'verifying';
+      prog.hidden = !visible;
+      if (visible) {
+        const indeterminate = st === 'downloading' && total <= 0;
+        const track = $('#update-track');
+        const fill = $('#update-fill');
+        const meta = $('#update-meta');
+        if (track) {
+          track.classList.toggle('is-indeterminate', indeterminate);
+          track.setAttribute('aria-valuenow', String(Math.round(pct)));
+        }
+        if (fill) fill.style.width = indeterminate ? '34%' : `${pct.toFixed(1)}%`;
+        if (meta) meta.textContent = st === 'verifying'
+          ? '正在校验 SHA-256…'
+          : `${fmtBytes(done)}${total > 0 ? ' / ' + fmtBytes(total) : ''}`;
+      }
     }
   }
 
@@ -511,7 +561,15 @@
     const btnUpdate = $('#btn-update-open');
     if (btnUpdate) btnUpdate.addEventListener('click', () => {
       const u = state.data && state.data.update;
-      if (u && u.apkUrl) callBridge('openUrl', u.apkUrl);
+      if (!u || !u.hasUpdate) return;
+      if (u.state === 'ready') {
+        const err = callBridge('installUpdate');
+        if (err) toast('无法安装更新', err, 'error');
+      } else {
+        const err = callBridge('downloadUpdate');
+        if (err) toast('无法开始更新', err, 'error');
+      }
+      pollAfter(150);
     });
     const btnPrivate = $('#btn-private-dns');
     if (btnPrivate) btnPrivate.addEventListener('click', () => callBridge('openPrivateDnsSettings'));

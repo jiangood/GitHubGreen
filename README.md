@@ -38,14 +38,14 @@ GitHubGreen 把「线路优选、本地智能代理、Git 自动加速、Hosts �
 | Windows 自动更新 | 从公开仓库 `jiangood/GitHubGreen` 的最新 GitHub Release 读取 Windows 更新包，下载 `SHA256SUMS.txt` 校验 SHA-256，解压并替换当前 exe，提示立即重启生效。 |
 | Android DNS 加速 | 免 Root。基于 `VpnService` 的 DNS-only 方案：GitHub 域名由本地返回优选 IP，其他域名转发到当前网络 DNS（并带公共 DNS 回退），**普通流量不经过 VPN**。A/AAAA/HTTPS 查询分别处理，IPv4 优先。 |
 | Android 持久性 | VPN 服务运行在前台并显示常驻通知；按 Home 或返回键后服务与 DNS 加速继续运行，通知可随时回到控制台或停止。`START_STICKY` 提高被系统回收后的恢复概率。 |
-| Android 其他功能 | 单页界面内完成线路测速、镜像转换、系统下载（保存到「下载/GitHubGreen」）、下载任务管理（取消/重试/打开/移除）、自定义镜像；检测「私人 DNS」并给出跳转关闭入口；检查最新 Release 并打开签名 APK 下载。 |
+| Android 其他功能 | 单页界面内完成线路测速、镜像转换、系统下载（保存到「下载/GitHubGreen」）、下载任务管理（取消/重试/打开/移除）、自定义镜像；检测「私人 DNS」并给出跳转关闭入口；**应用内更新**（后台检查 GitHub Release、应用内下载 APK、进度显示、SHA-256 校验、调起系统安装器覆盖升级）。 |
 | 绿色便携（Windows） | 单文件 `GitHubGreen.exe`（约 300 KB），仅支持 Windows 10 及以上，依赖系统内置的 .NET Framework 4.8，无需额外安装运行时；默认数据目录为程序旁 `GitHubGreen-data/`，不可写时回退到 `%LOCALAPPDATA%\GitHubGreen`。Android 使用系统标准安装与 MediaStore 下载目录。 |
 | 本地安全 | 代理只监听 `127.0.0.1`；镜像转换拒绝携带账号/Token 的链接；Hosts 提权仅接受带严格校验的标记区块；下载文件名做 Windows 保留名/非法字符清理；更新前强制校验 SHA-256。 |
 
 ## 自动升级（GitHub Release 产物）
 
 - **Windows 端**：「设置与更新」标签页点击「检查更新」，或点击「下载并安装」。检查通过 GitHub API 读取 `jiangood/GitHubGreen` 的最新 Release；若有更高版本：下载 `GitHubGreen-<版本>-windows-amd64.zip`，从 Release 附件 `SHA256SUMS.txt` 取对应 SHA-256 并校验，随后重命名正在运行的 exe 为 `.old-*`，解压新 exe 到原位置，点击「立即重启」后替换生效；下次启动自动清理 `.old-*`。更新失败不会破坏当前正在运行的程序。
-- **Android 端**：应用启动时后台检查最新 Release；发现更高版本且存在 `-android.apk` 资产时，顶部显示「发现新版本 vX」提示与「下载更新」按钮；点击通过浏览器下载 GitHub Release 中的签名 APK，直接覆盖安装即可保留数据与设置（使用同一签名密钥）。
+- **Android 端（应用内更新）**：应用启动时后台检查最新 Release；发现更高版本且存在 `-android.apk` 资产时，主界面显示更新提示。点击「下载更新」后**在应用内直接下载**官方 APK（优先 API/镜像、失败回退直连），显示进度与速度；下载完成后用 Release 附件 `SHA256SUMS.txt` 校验 SHA-256，校验通过后按钮变为「立即安装」，点击即调起系统安装界面完成覆盖升级（首次会引导允许「安装未知应用」；同签名密钥升级保留线路、设置与数据，无需跳转浏览器）。
 - 更新源固定为 GitHub Release 资产，不依赖任何额外的更新服务器或本地上传。
 
 ## 获取与运行
@@ -54,15 +54,15 @@ GitHubGreen 把「线路优选、本地智能代理、Git 自动加速、Hosts �
 
 | 文件 | 说明 |
 | --- | --- |
-| `dist/GitHubGreen-2.1.1-windows-amd64.zip` | Windows 10+ x64 绿色版（约 185 KB；C# WPF 单文件 `GitHubGreen.exe`，含托盘） |
-| `dist/GitHubGreen-2.1.1-android.apk` | Android 10+ APK（自签名 release 构建，约 2.2 MB） |
+| `dist/GitHubGreen-2.2.0-windows-amd64.zip` | Windows 10+ x64 绿色版（约 185 KB；C# WPF 单文件 `GitHubGreen.exe`，含托盘） |
+| `dist/GitHubGreen-2.2.0-android.apk` | Android 10+ APK（自签名 release 构建，约 2.2 MB） |
 | `dist/SHA256SUMS.txt` | 上述产物的 SHA-256 校验值 |
 
 Release 页面：<https://github.com/jiangood/GitHubGreen/releases>
 
 ### Windows
 
-1. 解压 `GitHubGreen-2.1.1-windows-amd64.zip` 到任意可写目录。
+1. 解压 `GitHubGreen-2.2.0-windows-amd64.zip` 到任意可写目录。
 2. 双击 **`GitHubGreen.exe`**。主界面打开，同时任务栏通知区域出现 **GitHubGreen 托盘图标**。
 3. 点击 **一键加速**。之后关闭窗口不会停止程序——它会隐藏到系统托盘，本地代理与 Git 配置继续生效。
 4. 左键单击托盘图标可重新打开主界面；右键菜单可直接「启动加速 / 停止加速」或「退出 GitHubGreen」。
@@ -72,7 +72,7 @@ Release 页面：<https://github.com/jiangood/GitHubGreen/releases>
 
 ### Android
 
-1. 将 `GitHubGreen-2.1.1-android.apk` 传到手机，允许「安装未知来源应用」后安装（要求 Android 10 及以上，arm64/arm/x86 通用）。
+1. 将 `GitHubGreen-2.2.0-android.apk` 传到手机，允许「安装未知来源应用」后安装（要求 Android 10 及以上，arm64/arm/x86 通用）。
 2. 首次打开会请求通知权限——请允许，以便前台服务通知常驻（Android 13+ 若拒绝，服务仍可运行，但通知栏可能不显示）。
 3. 点击 **开启 DNS 加速**：
    - 若尚未测速，会先自动测速（约 15–25 秒），随后弹出系统 VPN 授权对话框；
@@ -88,6 +88,7 @@ Release 页面：<https://github.com/jiangood/GitHubGreen/releases>
 - 本应用基于 DNS 优化线路，不代理普通 TCP 流量、不修改系统代理、不需要 Root；隐藏的 IP 直连或硬编码 DNS 的应用不受影响。
 - 下载任务在应用进程内运行，保存到系统「下载/GitHubGreen」；任务记录不跨进程持久化，文件本身会保留。下载完成可点「打开」交给系统处理。
 - 该 APK 使用仓库内自签名密钥（`android/keystore/githubgreen.jks`，口令 `githubgreen`）签名，仅用于演示与个人使用，上架应用商店需替换为你自己的发布密钥。
+- 应用内更新首次安装时，Android 会要求允许 GitHubGreen「安装未知应用」，按提示在系统设置中打开开关后返回即可继续；更新包会校验 SHA-256，系统还会校验签名一致后才覆盖安装。
 
 ## 使用指南（标签页界面）
 
