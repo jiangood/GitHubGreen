@@ -257,7 +257,7 @@ git push origin v1.0.0        # 触发 Release 工作流；之后每个新版本
   ```
   公开仓库长期使用时，建议从版本库移除演示密钥并只保留 Secrets（同时删除 `keystore.properties` 中的口令）。
 - Windows 可执行文件目前未做 Authenticode 代码签名；release 工作流使用自带 `GITHUB_TOKEN` 发布 Release，不需要额外 PAT。
-- 工作流中使用的 Action：`actions/checkout@v4`、`actions/setup-go@v5`、`actions/setup-java@v4`、`android-actions/setup-android@v3`、`actions/cache@v4`、`actions/upload-artifact@v4`、`softprops/action-gh-release@v2`。
+- 工作流中使用的 Action：`actions/checkout@v4`、`actions/setup-go@v5`、`actions/setup-java@v4`、`actions/cache@v4`、`actions/upload-artifact@v4`、`softprops/action-gh-release@v2`。Android SDK 直接使用 GitHub 托管 Runner 预装版本并通过 `sdkmanager` 安装 `platforms;android-36`、`build-tools;35.0.0`（避免依赖第三方 setup-android Action 与固定本地路径）。
 
 本地端到端测试（真实网络，依赖 curl、jq、git、unzip）：`BIN=./github-green ./scripts/e2e.sh`。
 
