@@ -948,6 +948,81 @@ public sealed class MainForm : Form
         Close();
     }
 
+    internal string RunUiSmokeChecks(string? shotPath)
+    {
+        var sb = new System.Text.StringBuilder();
+        void Line(string s) => sb.AppendLine(s);
+        Line($"Form Visible={Visible} ClientSize={ClientSize.Width}x{ClientSize.Height} Bounds={Bounds}");
+        Line($"ScrollMain Visible={_scrollMain.Visible} Bounds={_scrollMain.Bounds} Display={_scrollMain.DisplayRectangle}");
+        Line($"ScrollSettings Visible={_scrollSettings.Visible} Bounds={_scrollSettings.Bounds}");
+        Line($"Header Bounds={_header.Bounds} Sidebar Bounds={_sidebar.Bounds} Status Bounds={_statusBar.Bounds}");
+        Line($"ScrollMain content: {( _scrollMain.Controls.Count > 0 ? _scrollMain.Controls[0].Bounds.ToString() : "none")}");
+        Line($"ScrollSettings content: {( _scrollSettings.Controls.Count > 0 ? _scrollSettings.Controls[0].Bounds.ToString() : "none")}");
+        Line($"Toggle: Text={_btnToggle.Text} Kind={_btnToggle.Kind} Enabled={_btnToggle.Enabled} Bounds={_btnToggle.Bounds} Visible={_btnToggle.Visible}");
+        Line($"Secondary: Text={_btnSecondary.Text} Enabled={_btnSecondary.Enabled} Bounds={_btnSecondary.Bounds}");
+        Line($"HostsBadge: Text={_hostsBadge.Text} Bounds={_hostsBadge.Bounds}");
+        Line($"RoutesList: Bounds={_routesList.Bounds} Visible={_routesList.Visible}");
+        Line($"RoutesBadge: Text={_routesBadge.Text} Bounds={_routesBadge.Bounds}");
+        Line($"UpdateBadge: Text={_updateBadge.Text} Bounds={_updateBadge.Bounds}");
+        Line($"HostsPath: Text={_hostsPath.Box.Text} Bounds={_hostsPath.Bounds}");
+
+        int totalControls = 0, visibleZeroBounds = 0, buttons = 0, buttonsZero = 0, badButtons = 0;
+        void Walk(Control parent)
+        {
+            foreach (Control c in parent.Controls)
+            {
+                totalControls++;
+                if (c is PillButton || c is NavButton)
+                {
+                    buttons++;
+                    if (c.Width <= 0 || c.Height <= 0) buttonsZero++;
+                    var screen = c.RectangleToScreen(c.ClientRectangle);
+                    bool onScreen = screen.Width > 0 && screen.Height > 0 && screen.Right > 0 && screen.Bottom > 0 && screen.Left < Width && screen.Top < Height;
+                    if (!onScreen) badButtons++;
+                    Line($"Button {c.GetType().Name} Text=\"{c.Text}\" Visible={c.Visible} Enabled={c.Enabled} Bounds={c.Bounds} Screen={screen}");
+                }
+                if (c.Visible && (c.Width <= 0 || c.Height <= 0)) visibleZeroBounds++;
+                Walk(c);
+            }
+        }
+        Walk(this);
+        Line($"Controls total={totalControls} visibleZeroBounds={visibleZeroBounds} buttons={buttons} buttonsZero={buttonsZero} buttonsOffscreen={badButtons}");
+
+        // Exercise sidebar navigation through real button click handlers.
+        _navSettings.PerformClick();
+        Application.DoEvents();
+        bool navToSettings = _scrollSettings.Visible && !_scrollMain.Visible;
+        Line($"NavSettings click -> ScrollSettings.Visible={_scrollSettings.Visible} ScrollMain.Visible={_scrollMain.Visible} ok={navToSettings}");
+        _navMain.PerformClick();
+        Application.DoEvents();
+        bool navToMain = _scrollMain.Visible && !_scrollSettings.Visible;
+        Line($"NavMain click -> ScrollMain.Visible={_scrollMain.Visible} ScrollSettings.Visible={_scrollSettings.Visible} ok={navToMain}");
+
+        bool screenshotOk = false;
+        if (!string.IsNullOrEmpty(shotPath))
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(shotPath))!);
+                using var bmp = new Bitmap(Math.Max(1, Width), Math.Max(1, Height));
+                DrawToBitmap(bmp, new Rectangle(0, 0, Width, Height));
+                bmp.Save(shotPath, System.Drawing.Imaging.ImageFormat.Png);
+                screenshotOk = true;
+            }
+            catch (Exception ex)
+            {
+                Line("Screenshot error: " + ex.Message);
+            }
+        }
+        Line($"Screenshot saved={screenshotOk}");
+        bool pass = Visible && _btnToggle.Enabled && _btnToggle.Width > 0 && _btnToggle.Height > 0
+            && buttons > 0 && buttonsZero == 0 && badButtons == 0 && visibleZeroBounds == 0 && navToSettings && navToMain
+            && _scrollMain.Controls.Count > 0 && _scrollMain.Controls[0].Height > 0
+            && _scrollSettings.Controls.Count > 0 && _scrollSettings.Controls[0].Height > 0;
+        Line("RESULT: " + (pass ? "PASS" : "FAIL"));
+        return sb.ToString();
+    }
+
     // ------------------------------------------------------------------ formatting helpers
 
     private static string FirstLine(string text)

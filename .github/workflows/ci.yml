@@ -28,6 +28,28 @@ jobs:
         shell: bash
         run: ./scripts/test.sh
 
+      - name: WinForms UI smoke test
+        shell: bash
+        run: |
+          mkdir -p ui-smoke
+          exe="windows/src/GitHubGreen.App/bin/Release/net48/GitHubGreen.exe"
+          set +e
+          "$exe" --ui-smoke --ui-smoke-report "$PWD/ui-smoke/report.txt" --ui-smoke-shot "$PWD/ui-smoke/form.png"
+          code=$?
+          set -e
+          echo "exit=$code"
+          cat ui-smoke/report.txt
+          test "$code" -eq 0
+          grep -q "RESULT: PASS" ui-smoke/report.txt
+
+      - name: Upload UI smoke artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-smoke-${{ github.run_number }}
+          retention-days: 3
+          path: ui-smoke/
+
   package:
     name: Windows package + Android release build
     needs: windows

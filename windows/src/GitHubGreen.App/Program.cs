@@ -1,4 +1,6 @@
 using System;
+using System.IO;
+using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 using GitHubGreen.Core;
@@ -21,6 +23,11 @@ internal static class Program
         if (Array.IndexOf(args, "--version") >= 0 || Array.IndexOf(args, "-v") >= 0)
         {
             try { Console.WriteLine($"GitHubGreen {AppInfo.Version}"); } catch { }
+            return;
+        }
+        if (Array.IndexOf(args, "--ui-smoke") >= 0)
+        {
+            Environment.Exit(RunUiSmoke(args));
             return;
         }
 
@@ -96,6 +103,73 @@ internal static class Program
             try { showEvent?.Dispose(); } catch { }
             try { stopEvent?.Dispose(); } catch { }
         }
+    }
+
+    private static string? ArgValue(string[] args, string name)
+    {
+        for (int i = 0; i < args.Length - 1; i++)
+        {
+            if (args[i] == name) return args[i + 1];
+        }
+        return null;
+    }
+
+    private static int RunUiSmoke(string[] args)
+    {
+        var reportPath = ArgValue(args, "--ui-smoke-report");
+        var shotPath = ArgValue(args, "--ui-smoke-shot");
+        string report = "";
+        int exitCode = 1;
+        var tempRoot = Path.Combine(Path.GetTempPath(), "GitHubGreen-UiSmoke-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(tempRoot);
+            var hostsFile = Path.Combine(tempRoot, "hosts");
+            File.WriteAllText(hostsFile, "127.0.0.1 localhost\r\n", new UTF8Encoding(false));
+            Environment.SetEnvironmentVariable("GITHUBGREEN_HOSTS_FILE", hostsFile);
+            var core = new AppCore(dataDirOverride: Path.Combine(tempRoot, "data"));
+            var form = new MainForm(core);
+            form.Shown += (_, _) =>
+            {
+                var timer = new System.Windows.Forms.Timer { Interval = 800 };
+                timer.Tick += (_, _) =>
+                {
+                    timer.Stop();
+                    try
+                    {
+                        report = form.RunUiSmokeChecks(shotPath);
+                        exitCode = report.IndexOf("RESULT: PASS", StringComparison.Ordinal) >= 0 ? 0 : 1;
+                    }
+                    catch (Exception ex)
+                    {
+                        report = "UiSmoke exception: " + ex;
+                        exitCode = 1;
+                    }
+                    finally
+                    {
+                        try { form.Close(); } catch { }
+                    }
+                };
+                form.Load += (_, _) => timer.Start();
+            };
+            Application.Run(form);
+            try { core.CleanupOnShutdown(); } catch { }
+        }
+        catch (Exception ex)
+        {
+            report = "UiSmoke launch exception: " + ex;
+            exitCode = 1;
+        }
+        if (!string.IsNullOrEmpty(reportPath))
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(reportPath))!);
+                File.WriteAllText(reportPath, report, new UTF8Encoding(false));
+            }
+            catch { }
+        }
+        return exitCode;
     }
 
     private static bool TryRunHostsHelper(string[] args, out int exitCode)
