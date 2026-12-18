@@ -8,9 +8,7 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
-import android.util.AttributeSet
 import android.view.View
-import android.view.ViewGroup
 import android.view.animation.LinearInterpolator
 
 /** Rounded-square brand mark drawn natively (no bitmap/vector asset required). */
@@ -177,82 +175,4 @@ internal class BarView(context: Context) : View(context) {
             canvas.restore()
         }
     }
-}
-
-/** Minimal wrapping layout used for badges and mirror chips. */
-internal class FlowLayout(context: Context) : ViewGroup(context) {
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val widthMode = View.MeasureSpec.getMode(widthMeasureSpec)
-        val widthSize = View.MeasureSpec.getSize(widthMeasureSpec)
-        val maxWidth = if (widthMode == View.MeasureSpec.UNSPECIFIED) {
-            Int.MAX_VALUE
-        } else {
-            widthSize - paddingLeft - paddingRight
-        }
-        var lineWidth = 0
-        var lineHeight = 0
-        var totalHeight = 0
-        var widestLine = 0
-        for (i in 0 until childCount) {
-            val child = getChildAt(i)
-            if (child.visibility == GONE) continue
-            measureChildWithMargins(child, widthMeasureSpec, 0, heightMeasureSpec, 0)
-            val lp = child.layoutParams as ViewGroup.MarginLayoutParams
-            val childW = child.measuredWidth + lp.leftMargin + lp.rightMargin
-            val childH = child.measuredHeight + lp.topMargin + lp.bottomMargin
-            if (lineWidth > 0 && lineWidth + childW > maxWidth) {
-                totalHeight += lineHeight
-                widestLine = maxOf(widestLine, lineWidth)
-                lineWidth = 0
-                lineHeight = 0
-            }
-            lineWidth += childW
-            lineHeight = maxOf(lineHeight, childH)
-        }
-        totalHeight += lineHeight
-        widestLine = maxOf(widestLine, lineWidth)
-        val measuredWidth = when (widthMode) {
-            View.MeasureSpec.EXACTLY -> widthSize
-            View.MeasureSpec.AT_MOST -> minOf(widthSize, widestLine + paddingLeft + paddingRight)
-            else -> widestLine + paddingLeft + paddingRight
-        }
-        setMeasuredDimension(measuredWidth, resolveSize(totalHeight + paddingTop + paddingBottom, heightMeasureSpec))
-    }
-
-    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        val leftEdge = paddingLeft
-        val rightEdge = width - paddingRight
-        var x = leftEdge
-        var y = paddingTop
-        var lineHeight = 0
-        for (i in 0 until childCount) {
-            val child = getChildAt(i)
-            if (child.visibility == GONE) continue
-            val lp = child.layoutParams as ViewGroup.MarginLayoutParams
-            val childW = child.measuredWidth + lp.leftMargin + lp.rightMargin
-            val childH = child.measuredHeight + lp.topMargin + lp.bottomMargin
-            if (x > leftEdge && x + childW > rightEdge) {
-                x = leftEdge
-                y += lineHeight
-                lineHeight = 0
-            }
-            val childLeft = x + lp.leftMargin
-            val childTop = y + lp.topMargin
-            child.layout(childLeft, childTop, childLeft + child.measuredWidth, childTop + child.measuredHeight)
-            x += childW
-            lineHeight = maxOf(lineHeight, childH)
-        }
-    }
-
-    override fun generateDefaultLayoutParams(): ViewGroup.LayoutParams =
-        ViewGroup.MarginLayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-
-    override fun generateLayoutParams(attrs: AttributeSet?): ViewGroup.LayoutParams =
-        ViewGroup.MarginLayoutParams(context, attrs)
-
-    override fun generateLayoutParams(p: ViewGroup.LayoutParams): ViewGroup.LayoutParams =
-        ViewGroup.MarginLayoutParams(p)
-
-    override fun checkLayoutParams(p: ViewGroup.LayoutParams?): Boolean =
-        p is ViewGroup.MarginLayoutParams
 }

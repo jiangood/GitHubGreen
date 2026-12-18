@@ -7,11 +7,7 @@ import android.os.Looper
 import android.provider.Settings
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
 
 object Engine {
     // Reflects the installed APK's versionName (set from repository VERSION or -PversionName).
@@ -31,12 +27,7 @@ object Engine {
 
     private var initialized = false
     internal var scan: ScanResult? = null
-    internal var mirrors: List<Mirror> = emptyList()
-    internal var customMirrors: List<String> = emptyList()
     internal var scanning = false
-    internal val downloads = mutableListOf<DownloadTask>()
-    internal val cancelFlags = ConcurrentHashMap<String, AtomicBoolean>()
-    internal val activeConns = ConcurrentHashMap<String, HttpURLConnection>()
     internal var eventSeq = 0L
     internal var lastEvent: Event? = null
     @Volatile
@@ -71,17 +62,9 @@ object Engine {
 
     private fun loadLocked() {
         val raw = prefs.getString("snapshot", null)
-        if (raw.isNullOrEmpty()) {
-            mirrors = buildMirrors(emptyList(), emptyList())
-            return
-        }
+        if (raw.isNullOrEmpty()) return
         try {
             val root = JSONObject(raw)
-            customMirrors = root.optJSONArray("customMirrors")?.strings() ?: emptyList()
-            val previous = root.optJSONArray("mirrors")?.objects()?.mapNotNull {
-                runCatching { mirrorFromJson(it) }.getOrNull()
-            } ?: emptyList()
-            mirrors = buildMirrors(customMirrors, previous)
             val s = root.optJSONObject("scan")
             if (s != null) {
                 scan = ScanResult(
@@ -93,15 +76,13 @@ object Engine {
                 )
             }
         } catch (_: Throwable) {
-            mirrors = buildMirrors(emptyList(), emptyList())
+            scan = null
         }
     }
 
     internal fun saveSnapshotLocked() {
         try {
             val root = JSONObject()
-            root.put("customMirrors", JSONArray().apply { customMirrors.forEach { put(it) } })
-            root.put("mirrors", JSONArray().apply { mirrors.forEach { put(it.toJson()) } })
             val s = scan
             if (s != null) {
                 root.put("scan", JSONObject().apply {
@@ -124,7 +105,6 @@ object Engine {
         root.put("scanning", scanning)
         root.put("vpnRunning", GGVpnService.running)
         root.put("privateDnsOn", privateDnsOn())
-        root.put("customMirrors", JSONArray().apply { customMirrors.forEach { put(it) } })
 
         val s = scan
         if (s != null) {
@@ -136,8 +116,6 @@ object Engine {
         } else {
             root.put("scan", JSONObject.NULL)
         }
-        root.put("mirrors", JSONArray().apply { mirrors.forEach { put(it.toJson()) } })
-        root.put("downloads", JSONArray().apply { downloads.forEach { put(it.toJson()) } })
         root.put("update", updateJson())
         val ev = lastEvent
         if (ev != null) {
@@ -164,9 +142,6 @@ object Engine {
 
     // ------------------------------ scanning ------------------------------
 
-    internal fun buildMirrorsLocked(previous: List<Mirror> = mirrors): List<Mirror> =
-        buildMirrors(customMirrors.toList(), previous)
-
     fun hasUsableRoutes(): Boolean = synchronized(lock) {
         scan?.domains?.any { it.ok && it.ip.isNotEmpty() } == true
     }
@@ -189,29 +164,19 @@ object Engine {
         io.execute {
             var ok = false
             try {
-                val baseMirrors = synchronized(lock) { buildMirrors(customMirrors.toList(), emptyList()) }
-                val mirrorFuture = io.submit<List<Mirror>> { checkMirrors(baseMirrors) }
                 val result = performScan()
-                val checked = try {
-                    mirrorFuture.get(25, TimeUnit.SECONDS)
-                } catch (_: Throwable) {
-                    baseMirrors
-                }
                 synchronized(lock) {
                     scan = result
-                    mirrors = applyMirrorResults(buildMirrorsLocked(), checked)
                     scanning = false
                     saveSnapshotLocked()
                 }
                 val okDomains = result.domains.filter { it.ok && it.ip.isNotEmpty() }
-                val mOk = synchronized(lock) { mirrors.count { it.ok } }
-                val mTotal = synchronized(lock) { mirrors.size }
                 ok = okDomains.isNotEmpty()
                 if (ok) {
                     val fastest = okDomains.minOfOrNull { it.latencyMs } ?: 0
                     emitEvent(
                         "线路优选完成",
-                        "${okDomains.size}/${result.domains.size} 个域名可用 · 最快 $fastest ms · $mOk/$mTotal 个镜像可用",
+                        "${okDomains.size}/${result.domains.size} 个域名可用 · 最快 $fastest ms",
                         "success",
                     )
                 } else {
@@ -222,27 +187,6 @@ object Engine {
                 emitEvent("测速失败", shortError(t), "error")
             }
             if (onComplete != null) postMain { onComplete(ok) }
-        }
-    }
-
-    fun saveCustomMirrors(text: String): String {
-        try {
-            val lines = text.split('\n').map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
-            val out = ArrayList<String>()
-            for (line in lines) {
-                val normalized = normalizeMirrorTemplate(line)
-                if (!out.contains(normalized)) out.add(normalized)
-                if (out.size > 8) return "自定义镜像最多 8 个，请精简后再保存。"
-            }
-            synchronized(lock) {
-                customMirrors = out
-                mirrors = buildMirrorsLocked()
-                saveSnapshotLocked()
-            }
-            scan()
-            return ""
-        } catch (t: Throwable) {
-            return t.message ?: "镜像地址无效"
         }
     }
 }

@@ -1,4 +1,11 @@
-# 验证记录（2.7.0）
+# 验证记录（2.7.1）
+
+## Android 移除镜像下载（2.7.1）
+
+- 移除 Android 端镜像下载相关界面与后端：删除 `Downloads.kt`（链接解析、镜像选择、MediaStore 下载与下载任务管理）、`Mirror`/`DownloadTask` 模型、`Scanner.kt` 的内置镜像探测与镜像模板校验、`Engine.kt` 的镜像/自定义镜像/下载任务状态与持久化字段。
+- `NativeConsole.kt` 删除「镜像下载」「下载任务」「自定义镜像」卡片及转换/下载/设置逻辑，首页指标收敛为「可用线路」「最快延迟」；`NativeWidgets.kt` 移除不再使用的 `FlowLayout`，删除无引用的 `ic_folder`/`ic_rotate`/`ic_trash` 图标资源。
+- 自动升级保留：`Update.kt` 改为直接从 GitHub Release 下载 APK，仍使用 `SHA256SUMS.txt` 校验并自动调起系统安装器；`Update.kt` 内置文件名清洗逻辑，不再依赖 `Downloads.kt`。
+- 验证：使用 Kotlin 编译器对全部 Android Kotlin 源文件（含资源 `R` 桩）对照 Android API 36 `android.jar` 编译通过（退出码 0）；Gradle Release 工作流构建 APK 通过。
 
 ## Android 原生界面（2.7.0）
 

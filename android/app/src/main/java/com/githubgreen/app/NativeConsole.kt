@@ -2,24 +2,15 @@ package com.githubgreen.app
 
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
-import android.text.Editable
-import android.text.InputType
-import android.text.Layout
-import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
-import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
-import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.InputMethodManager
-import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -27,7 +18,6 @@ import android.widget.ScrollView
 import android.widget.TextView
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -38,34 +28,11 @@ import kotlin.math.min
 private val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
 private val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
 
-private data class CandidateLink(
-    val mirrorId: String,
-    val name: String,
-    val url: String,
-    val available: Boolean,
-    val latencyMs: Long,
-    val direct: Boolean,
-)
-
-private data class Conversion(
-    val input: String,
-    val targetHost: String,
-    val isGitHub: Boolean,
-    val candidates: List<CandidateLink>,
-    val recommended: Int,
-)
-
 private data class ScanStats(val total: Int, val ok: Int, val fastest: Long?)
-
-private class DownloadRow(
-    val bar: BarView,
-    val amount: TextView,
-    val hint: TextView,
-)
 
 private enum class ButtonKind { PRIMARY, SECONDARY, GHOST }
 
-private enum class ButtonSize { LG, ROW, MD, SM, XS }
+private enum class ButtonSize { LG, MD, XS }
 
 private enum class BadgeKind { DEFAULT, GREEN, WARN, RED, BLUE }
 
@@ -73,26 +40,17 @@ private data class HeaderViews(val root: LinearLayout, val subtitle: TextView)
 
 /**
  * Native single-page console built entirely from Android framework views.
- * Mirrors the previous WebView page's state machine, actions and visual language.
+ * Keeps the DNS acceleration, route selection and automatic update flows.
  */
 internal class NativeConsole(private val activity: MainActivity) {
 
     private val handler = Handler(Looper.getMainLooper())
-    private val prefs = activity.getSharedPreferences("githubgreen_ui", Context.MODE_PRIVATE)
 
     private var polling = false
     private var lastEventSeq = -1L
     private var vpnPending = false
     private var data: JSONObject? = null
-    private var convert: Conversion? = null
-    private var convertErrorText = ""
-    private var settingsDirty = false
-    private var settingsFormSig: String? = null
-    private var suppressMirrorWatcher = false
     private var routesSig: String? = null
-    private var mirrorsSig: String? = null
-    private var downloadsStructSig: String? = null
-    private val downloadRows = HashMap<String, DownloadRow>()
 
     private val toasts = ArrayList<View>()
 
@@ -106,7 +64,6 @@ internal class NativeConsole(private val activity: MainActivity) {
 
     private lateinit var metricOk: TextView
     private lateinit var metricFast: TextView
-    private lateinit var metricMirrors: TextView
     private lateinit var heroDesc: TextView
     private lateinit var btnVpn: TextView
     private lateinit var btnScan: TextView
@@ -125,23 +82,6 @@ internal class NativeConsole(private val activity: MainActivity) {
     private lateinit var routesContainer: LinearLayout
     private lateinit var routesEmpty: LinearLayout
 
-    private lateinit var convertInput: EditText
-    private lateinit var convertError: TextView
-    private lateinit var convertResult: LinearLayout
-    private lateinit var convertRecoName: TextView
-    private lateinit var convertRecoMeta: TextView
-    private lateinit var convertHost: TextView
-    private lateinit var convertLinks: LinearLayout
-    private lateinit var mirrorBadge: TextView
-    private lateinit var mirrorChips: FlowLayout
-
-    private lateinit var downloadList: LinearLayout
-    private lateinit var downloadsEmpty: LinearLayout
-
-    private lateinit var mirrorsInput: EditText
-    private lateinit var settingsError: TextView
-    private lateinit var btnSaveMirrors: TextView
-
     private lateinit var toastContainer: LinearLayout
 
     private val pollRunnable = object : Runnable {
@@ -155,7 +95,6 @@ internal class NativeConsole(private val activity: MainActivity) {
     init {
         buildUi()
         bindEvents()
-        loadSavedInput()
     }
 
     // ------------------------------ lifecycle ------------------------------
@@ -204,9 +143,6 @@ internal class NativeConsole(private val activity: MainActivity) {
         }
         content.addView(buildHeroCard(), linearParams(MATCH, WRAP, bottom = activity.dp(12)))
         content.addView(buildRoutesCard(), linearParams(MATCH, WRAP, bottom = activity.dp(12)))
-        content.addView(buildMirrorsCard(), linearParams(MATCH, WRAP, bottom = activity.dp(12)))
-        content.addView(buildDownloadsCard(), linearParams(MATCH, WRAP, bottom = activity.dp(12)))
-        content.addView(buildSettingsCard(), linearParams(MATCH, WRAP, bottom = activity.dp(12)))
 
         footerText = activity.textView(
             "GitHubGreen v2.0.0 · Android · 仅使用本机 DNS 加速",
@@ -359,16 +295,11 @@ internal class NativeConsole(private val activity: MainActivity) {
         parent.addView(divider, linearParams(MATCH, activity.dp(1), top = activity.dp(topMarginDp)))
     }
 
-    private fun makeEmptyState(iconRes: Int, title: String, subtitle: String, compact: Boolean): LinearLayout {
+    private fun makeEmptyState(iconRes: Int, title: String, subtitle: String): LinearLayout {
         val box = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(
-                activity.dp(10),
-                activity.dp(if (compact) 12f else 20f),
-                activity.dp(10),
-                activity.dp(if (compact) 12f else 20f),
-            )
+            setPadding(activity.dp(10), activity.dp(20), activity.dp(10), activity.dp(20))
         }
         val icon = ImageView(activity).apply {
             setImageResource(iconRes)
@@ -376,7 +307,7 @@ internal class NativeConsole(private val activity: MainActivity) {
             alpha = 0.7f
             scaleType = ImageView.ScaleType.CENTER_INSIDE
         }
-        val iconSize = activity.dp(if (compact) 22f else 26f)
+        val iconSize = activity.dp(26f)
         box.addView(icon, linearParams(iconSize, iconSize))
         box.addView(
             activity.textView(title, 13f, Palette.TEXT2, medium = true).apply {
@@ -445,9 +376,6 @@ internal class NativeConsole(private val activity: MainActivity) {
         val metricFastPair = makeMetric("最快延迟")
         metricFast = metricFastPair.second
         metrics.addView(metricFastPair.first, linearParams(0, WRAP, 1f, left = activity.dp(7)))
-        val metricMirrorsPair = makeMetric("可用镜像")
-        metricMirrors = metricMirrorsPair.second
-        metrics.addView(metricMirrorsPair.first, linearParams(0, WRAP, 1f, left = activity.dp(7)))
         card.addView(metrics, linearParams(MATCH, WRAP, top = activity.dp(12)))
 
         card.addView(buildUpdateNotice(), linearParams(MATCH, WRAP, top = activity.dp(10)))
@@ -568,7 +496,7 @@ internal class NativeConsole(private val activity: MainActivity) {
         )
         body.addView(
             activity.textView(
-                "它会绕过本地加速。请设为「关闭」，或改用桌面端的代理方式。",
+                "它会绕过本地加速。请设为「关闭」。",
                 11f,
                 Palette.TEXT2,
                 lineSpacingMult = 1.5f,
@@ -603,7 +531,6 @@ internal class NativeConsole(private val activity: MainActivity) {
             R.drawable.ic_shield,
             "还没有测速结果",
             "点击「重新测速」，或直接点「开启 DNS 加速」自动完成。",
-            compact = false,
         )
         card.addView(routesEmpty, linearParams(MATCH, WRAP))
 
@@ -617,220 +544,6 @@ internal class NativeConsole(private val activity: MainActivity) {
         card.addView(hint, linearParams(MATCH, WRAP, top = activity.dp(8)))
         return card
     }
-
-    private fun buildMirrorsCard(): LinearLayout {
-        val card = makeCard()
-        card.setPadding(activity.dp(15), activity.dp(15), activity.dp(15), activity.dp(13))
-
-        mirrorBadge = TextView(activity)
-        styleBadge(mirrorBadge, "0 / 0 可用", BadgeKind.WARN)
-        val header = panelHeader(
-            "镜像下载",
-            "粘贴 GitHub 链接，生成加速地址或直接交给系统下载。",
-            mirrorBadge,
-        )
-        card.addView(header.root, linearParams(MATCH, WRAP, bottom = activity.dp(10)))
-
-        val convertRow = LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        convertInput = EditText(activity).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            setTextColor(Palette.TEXT)
-            setHintTextColor(Palette.PLACEHOLDER)
-            hint = "https://github.com/owner/repo/releases/download/..."
-            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-            imeOptions = EditorInfo.IME_ACTION_DONE
-            setSingleLine(true)
-            gravity = Gravity.CENTER_VERTICAL
-            includeFontPadding = false
-            setPadding(activity.dp(11), 0, activity.dp(11), 0)
-            background = inputBackground(false)
-        }
-        convertRow.addView(convertInput, linearParams(0, activity.dp(42), 1f, right = activity.dp(7)))
-
-        val btnConvert = makeButton("解析", ButtonKind.SECONDARY, ButtonSize.ROW)
-        convertRow.addView(btnConvert, linearParams(WRAP, WRAP, right = activity.dp(7)))
-        val btnDownload = makeButton("下载", ButtonKind.PRIMARY, ButtonSize.ROW, R.drawable.ic_download)
-        convertRow.addView(btnDownload, linearParams(WRAP, WRAP))
-        card.addView(convertRow, linearParams(MATCH, WRAP))
-
-        card.addView(
-            activity.textView(
-                "支持 Release / Archive / Raw / Gist；不要粘贴含 Token 或密码的私有链接。文件保存到系统「下载/GitHubGreen」。",
-                11f,
-                Palette.MUTED,
-                lineSpacingMult = 1.5f,
-            ),
-            linearParams(MATCH, WRAP, top = activity.dp(6)),
-        )
-
-        convertError = activity.textView("", 12f, 0xFFFECACA.toInt(), lineSpacingMult = 1.5f).apply {
-            setPadding(activity.dp(10), activity.dp(8), activity.dp(10), activity.dp(8))
-            background = activity.shape(
-                fill = Color.argb(20, 248, 113, 113),
-                radiusDp = 9f,
-                strokeColor = Color.argb(66, 248, 113, 113),
-                strokeDp = 1f,
-            )
-            visibility = View.GONE
-        }
-        card.addView(convertError, linearParams(MATCH, WRAP, top = activity.dp(9)))
-
-        convertResult = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            visibility = View.GONE
-        }
-        val headFlow = FlowLayout(activity)
-        val recoBadge = TextView(activity)
-        styleBadge(recoBadge, "推荐", BadgeKind.GREEN)
-        headFlow.addView(recoBadge, flowParams())
-        convertRecoName = activity.textView("--", 12.5f, Palette.TEXT, medium = true)
-        headFlow.addView(convertRecoName, flowParams())
-        convertRecoMeta = activity.textView("", 11f, Palette.MUTED)
-        headFlow.addView(convertRecoMeta, flowParams())
-        convertHost = activity.textView("", 11f, Palette.MUTED)
-        headFlow.addView(convertHost, flowParams())
-        convertResult.addView(headFlow, linearParams(MATCH, WRAP))
-
-        convertLinks = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-        convertResult.addView(convertLinks, linearParams(MATCH, WRAP, top = activity.dp(5)))
-        card.addView(convertResult, linearParams(MATCH, WRAP, top = activity.dp(11)))
-
-        val mirrorStatus = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-        val divider = View(activity).apply { setBackgroundColor(Palette.DIVIDER) }
-        mirrorStatus.addView(divider, linearParams(MATCH, activity.dp(1)))
-        mirrorStatus.addView(
-            activity.textView("镜像状态", 11f, Palette.FAINT),
-            linearParams(WRAP, WRAP, top = activity.dp(9)),
-        )
-        mirrorChips = FlowLayout(activity)
-        mirrorStatus.addView(mirrorChips, linearParams(MATCH, WRAP, top = activity.dp(5)))
-        card.addView(mirrorStatus, linearParams(MATCH, WRAP, top = activity.dp(11)))
-
-        btnConvert.setOnClickListener {
-            hideKeyboard(convertInput)
-            doConvert()
-        }
-        btnDownload.setOnClickListener {
-            hideKeyboard(convertInput)
-            doDownloadInput()
-        }
-        return card
-    }
-
-    private fun buildDownloadsCard(): LinearLayout {
-        val card = makeCard()
-        card.setPadding(activity.dp(15), activity.dp(15), activity.dp(15), activity.dp(13))
-
-        val header = panelHeader(
-            "下载任务",
-            "自动选最快可用镜像，失败回退直连；保存在「下载/GitHubGreen」。",
-            null,
-        )
-        card.addView(header.root, linearParams(MATCH, WRAP, bottom = activity.dp(10)))
-
-        downloadList = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-        card.addView(downloadList, linearParams(MATCH, WRAP))
-
-        downloadsEmpty = makeEmptyState(
-            R.drawable.ic_download,
-            "还没有下载任务",
-            "在上方粘贴链接，点击「下载」。",
-            compact = true,
-        )
-        card.addView(downloadsEmpty, linearParams(MATCH, WRAP))
-        return card
-    }
-
-    private fun buildSettingsCard(): LinearLayout {
-        val card = makeCard()
-        card.setPadding(activity.dp(15), activity.dp(15), activity.dp(15), activity.dp(13))
-
-        val optionalBadge = TextView(activity)
-        styleBadge(optionalBadge, "可选", BadgeKind.GREEN)
-        val header = panelHeader(
-            "自定义镜像",
-            "每行一个，{url} 代表原链接，最多 8 个；保存后自动重新测速。",
-            optionalBadge,
-        )
-        card.addView(header.root, linearParams(MATCH, WRAP, bottom = activity.dp(10)))
-
-        mirrorsInput = EditText(activity).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
-            setTextColor(Palette.TEXT)
-            setHintTextColor(Palette.PLACEHOLDER)
-            hint = "https://your-mirror.example/{url}"
-            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
-            inputType = InputType.TYPE_CLASS_TEXT or
-                InputType.TYPE_TEXT_FLAG_MULTI_LINE or
-                InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            setHorizontallyScrolling(false)
-            gravity = Gravity.TOP or Gravity.START
-            includeFontPadding = false
-            setLineSpacing(0f, 1.55f)
-            setPadding(activity.dp(11), activity.dp(9), activity.dp(11), activity.dp(9))
-            minimumHeight = activity.dp(62)
-            background = inputBackground(false)
-        }
-        card.addView(mirrorsInput, linearParams(MATCH, WRAP))
-
-        settingsError = activity.textView("", 12f, 0xFFFECACA.toInt(), lineSpacingMult = 1.5f).apply {
-            setPadding(activity.dp(10), activity.dp(8), activity.dp(10), activity.dp(8))
-            background = activity.shape(
-                fill = Color.argb(20, 248, 113, 113),
-                radiusDp = 9f,
-                strokeColor = Color.argb(66, 248, 113, 113),
-                strokeDp = 1f,
-            )
-            visibility = View.GONE
-        }
-        card.addView(settingsError, linearParams(MATCH, WRAP, top = activity.dp(9)))
-
-        btnSaveMirrors = makeButton("保存镜像设置", ButtonKind.PRIMARY, ButtonSize.MD, R.drawable.ic_check)
-        card.addView(btnSaveMirrors, linearParams(MATCH, WRAP, top = activity.dp(10)))
-
-        addPanelDivider(card, 10f)
-        val tip = LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.TOP
-        }
-        val infoIcon = ImageView(activity).apply {
-            setImageResource(R.drawable.ic_info)
-            setColorFilter(Palette.FAINT)
-            scaleType = ImageView.ScaleType.CENTER_INSIDE
-        }
-        tip.addView(infoIcon, linearParams(activity.dp(14), activity.dp(14), top = activity.dp(2)))
-        val tipText = activity.textView(
-            "公共镜像仅用于公开资源；下载可执行文件后请核对官方哈希。按返回键或回到桌面后，DNS 加速由前台通知保活继续运行。",
-            11f,
-            Palette.FAINT,
-            lineSpacingMult = 1.58f,
-        )
-        tip.addView(tipText, linearParams(0, WRAP, 1f, left = activity.dp(7)))
-        card.addView(tip, linearParams(MATCH, WRAP, top = activity.dp(9)))
-        return card
-    }
-
-    private fun inputBackground(focused: Boolean): GradientDrawable =
-        activity.shape(
-            fill = Palette.SURFACE_CODE,
-            radiusDp = 11f,
-            strokeColor = if (focused) Color.argb(128, 52, 211, 153) else Palette.BORDER,
-            strokeDp = 1f,
-        )
-
-    private fun flowParams(rightDp: Float = 5f, bottomDp: Float = 3f): ViewGroup.MarginLayoutParams =
-        ViewGroup.MarginLayoutParams(WRAP, WRAP).apply {
-            rightMargin = activity.dp(rightDp)
-            bottomMargin = activity.dp(bottomDp)
-        }
 
     // ------------------------------ button / badge helpers ------------------------------
 
@@ -879,9 +592,7 @@ internal class NativeConsole(private val activity: MainActivity) {
 
     private fun buttonMetrics(size: ButtonSize): ButtonMetrics = when (size) {
         ButtonSize.LG -> ButtonMetrics(46f, 14f, 11f, 13f, 14f, 16f)
-        ButtonSize.ROW -> ButtonMetrics(42f, 11f, 8f, 11f, 13f, 16f)
         ButtonSize.MD -> ButtonMetrics(42f, 14f, 9f, 11f, 13.5f, 16f)
-        ButtonSize.SM -> ButtonMetrics(34f, 10f, 6f, 9f, 12f, 14f)
         ButtonSize.XS -> ButtonMetrics(32f, 9f, 5f, 9f, 11.5f, 13f)
     }
 
@@ -905,28 +616,6 @@ internal class NativeConsole(private val activity: MainActivity) {
             tv.setCompoundIcon(iconRes, buttonIconColor(kind), m.iconDp, 7f)
         }
         return tv
-    }
-
-    private fun makeIconButton(iconRes: Int, tint: Int, contentDesc: String): ImageView {
-        val size = activity.dp(32)
-        return ImageView(activity).apply {
-            layoutParams = linearParams(size, size)
-            setPadding(activity.dp(9), activity.dp(9), activity.dp(9), activity.dp(9))
-            scaleType = ImageView.ScaleType.CENTER_INSIDE
-            setImageResource(iconRes)
-            setColorFilter(tint)
-            background = activity.ripple(
-                activity.shape(
-                    fill = Color.argb(8, 255, 255, 255),
-                    radiusDp = 9f,
-                    strokeColor = Palette.BORDER,
-                    strokeDp = 1f,
-                ),
-            )
-            isClickable = true
-            isFocusable = true
-            this.contentDescription = contentDesc
-        }
     }
 
     private fun styleBadge(tv: TextView, text: String, kind: BadgeKind, iconRes: Int? = null) {
@@ -974,59 +663,6 @@ internal class NativeConsole(private val activity: MainActivity) {
     // ------------------------------ events ------------------------------
 
     private fun bindEvents() {
-        convertInput.setOnFocusChangeListener { view, focused ->
-            view.background = inputBackground(focused)
-        }
-        convertInput.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-            override fun afterTextChanged(s: Editable?) {
-                if (convertErrorText.isNotEmpty()) {
-                    convertErrorText = ""
-                    renderConvert()
-                }
-            }
-        })
-        convertInput.setOnEditorActionListener { _, actionId, event ->
-            val enterDown = event != null &&
-                event.keyCode == KeyEvent.KEYCODE_ENTER &&
-                event.action == KeyEvent.ACTION_DOWN
-            if (actionId == EditorInfo.IME_ACTION_DONE || enterDown) {
-                hideKeyboard(convertInput)
-                doConvert()
-                true
-            } else {
-                false
-            }
-        }
-
-        mirrorsInput.setOnFocusChangeListener { view, focused ->
-            view.background = inputBackground(focused)
-        }
-        mirrorsInput.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-            override fun afterTextChanged(s: Editable?) {
-                if (suppressMirrorWatcher) return
-                settingsDirty = true
-                if (settingsError.visibility == View.VISIBLE) settingsError.visibility = View.GONE
-            }
-        })
-        btnSaveMirrors.setOnClickListener {
-            hideKeyboard(mirrorsInput)
-            val err = Engine.saveCustomMirrors(mirrorsInput.text.toString())
-            if (err.isNotEmpty()) {
-                settingsError.text = err
-                settingsError.visibility = View.VISIBLE
-                return@setOnClickListener
-            }
-            settingsError.visibility = View.GONE
-            settingsDirty = false
-            settingsFormSig = null
-            showToast("已保存镜像设置", "正在重新测速并检测镜像…", "info", 3000L)
-            pollAfter(250L)
-        }
-
         btnVpn.setOnClickListener {
             val d = data ?: return@setOnClickListener
             if (d.optBoolean("vpnRunning")) {
@@ -1056,224 +692,6 @@ internal class NativeConsole(private val activity: MainActivity) {
                 if (err.isNotEmpty()) showToast("无法开始更新", err, "error")
             }
             pollAfter(150L)
-        }
-    }
-
-    private fun loadSavedInput() {
-        val saved = prefs.getString("gg-android-input", "")
-        if (!saved.isNullOrEmpty()) convertInput.setText(saved)
-    }
-
-    private fun saveInput(raw: String) {
-        prefs.edit().putString("gg-android-input", raw).apply()
-    }
-
-    private fun hideKeyboard(view: View) {
-        val imm = activity.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-        imm?.hideSoftInputFromWindow(view.windowToken, 0)
-        view.clearFocus()
-    }
-
-    // ------------------------------ conversion ------------------------------
-
-    private fun doConvert() {
-        val raw = convertInput.text.toString().trim()
-        try {
-            convert = buildConversion(raw)
-            convertErrorText = ""
-            saveInput(raw)
-        } catch (t: Throwable) {
-            convert = null
-            convertErrorText = t.message ?: "链接解析失败"
-        }
-        renderConvert()
-    }
-
-    private fun doDownloadInput() {
-        val raw = convertInput.text.toString().trim()
-        if (raw.isEmpty()) {
-            convert = null
-            convertErrorText = "请先粘贴 GitHub 链接，再点击「下载」。"
-            renderConvert()
-            return
-        }
-        try {
-            normalizeUserUrl(raw)
-        } catch (t: Throwable) {
-            convert = null
-            convertErrorText = t.message ?: "链接无效"
-            renderConvert()
-            return
-        }
-        convertErrorText = ""
-        renderConvert()
-        val err = Engine.startDownload(raw, "auto")
-        if (err.isNotEmpty()) {
-            convertErrorText = err
-            renderConvert()
-        }
-        saveInput(raw)
-        pollAfter(200L)
-    }
-
-    private fun buildConversion(rawInput: String): Conversion {
-        val canonical = normalizeUserUrl(rawInput)
-        val host = runCatching { URL(canonical).host }.getOrNull()?.lowercase(Locale.US) ?: ""
-        val isGH = isGitHubHost(host)
-        val candidates = ArrayList<CandidateLink>()
-        val mirrors = data?.optJSONArray("mirrors") ?: JSONArray()
-        if (isGH) {
-            for (i in 0 until mirrors.length()) {
-                val m = mirrors.optJSONObject(i) ?: continue
-                val name = m.optString("name") + if (m.optBoolean("builtin")) "" else " · 自定义"
-                val url = m.optString("template").replace("{url}", canonical)
-                candidates.add(
-                    CandidateLink(
-                        mirrorId = m.optString("id"),
-                        name = name,
-                        url = url,
-                        available = m.optBoolean("ok"),
-                        latencyMs = m.optLong("latencyMs"),
-                        direct = false,
-                    ),
-                )
-            }
-        }
-        val directIndex = candidates.size
-        candidates.add(
-            CandidateLink(
-                mirrorId = "direct",
-                name = "GitHub 直连",
-                url = canonical,
-                available = true,
-                latencyMs = 0,
-                direct = true,
-            ),
-        )
-        var recommended = candidates.indexOfFirst { !it.direct && it.available }
-        if (recommended < 0) recommended = directIndex
-        return Conversion(canonical, host, isGH, candidates, recommended)
-    }
-
-    private fun renderConvert() {
-        if (convertErrorText.isNotEmpty()) {
-            convertError.text = convertErrorText
-            convertError.visibility = View.VISIBLE
-        } else {
-            convertError.visibility = View.GONE
-        }
-        val c = convert
-        if (c == null) {
-            convertResult.visibility = View.GONE
-            convertLinks.removeAllViews()
-            return
-        }
-        convertResult.visibility = View.VISIBLE
-        val rec = c.candidates.getOrNull(c.recommended)
-        if (rec != null) {
-            convertRecoName.text = rec.name
-            convertRecoMeta.text = when {
-                rec.direct -> "没有已验证镜像，将使用直连"
-                rec.available -> "${rec.latencyMs} ms · 已通过文件校验"
-                else -> "未检测"
-            }
-        }
-        convertHost.text = if (c.isGitHub) {
-            "目标：${c.targetHost}"
-        } else {
-            "非 GitHub：${c.targetHost} · 仅直连"
-        }
-
-        convertLinks.removeAllViews()
-        c.candidates.forEachIndexed { index, x ->
-            val isReco = index == c.recommended
-            val unavailable = !x.direct && !x.available
-            val item = LinearLayout(activity).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(activity.dp(10), activity.dp(9), activity.dp(10), activity.dp(9))
-                background = if (isReco) {
-                    activity.shape(
-                        radiusDp = 11f,
-                        strokeColor = Color.argb(82, 52, 211, 153),
-                        strokeDp = 1f,
-                        gradient = intArrayOf(
-                            Color.argb(26, 34, 197, 94),
-                            Color.argb(92, 4, 15, 10),
-                        ),
-                        orientation = GradientDrawable.Orientation.LEFT_RIGHT,
-                    )
-                } else {
-                    activity.shape(
-                        fill = Color.argb(92, 4, 15, 10),
-                        radiusDp = 11f,
-                        strokeColor = Palette.BORDER,
-                        strokeDp = 1f,
-                    )
-                }
-                if (unavailable) alpha = 0.68f
-            }
-
-            val nameFlow = FlowLayout(activity)
-            nameFlow.addView(
-                activity.textView(x.name, 12.5f, Palette.TEXT, medium = true),
-                flowParams(),
-            )
-            if (isReco) {
-                val badge = TextView(activity)
-                styleBadge(badge, "推荐", BadgeKind.GREEN)
-                nameFlow.addView(badge, flowParams())
-            }
-            if (x.direct) {
-                val badge = TextView(activity)
-                styleBadge(badge, "直连", BadgeKind.BLUE)
-                nameFlow.addView(badge, flowParams())
-            } else if (x.available) {
-                val badge = TextView(activity)
-                styleBadge(badge, "${x.latencyMs} ms", BadgeKind.GREEN)
-                nameFlow.addView(badge, flowParams())
-            } else {
-                val badge = TextView(activity)
-                styleBadge(badge, "不可用", BadgeKind.RED)
-                nameFlow.addView(badge, flowParams())
-            }
-            item.addView(nameFlow, linearParams(MATCH, WRAP))
-
-            val urlView = activity.textView(x.url, 10f, Palette.MUTED, mono = true, lineSpacingMult = 1.45f).apply {
-                breakStrategy = Layout.BREAK_STRATEGY_SIMPLE
-                hyphenationFrequency = Layout.HYPHENATION_FREQUENCY_NONE
-            }
-            item.addView(urlView, linearParams(MATCH, WRAP, top = activity.dp(2)))
-
-            val actionRow = LinearLayout(activity).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            val copyBtn = makeButton("复制", ButtonKind.GHOST, ButtonSize.SM, R.drawable.ic_copy)
-            copyBtn.setOnClickListener {
-                copyToClipboard("GitHubGreen", x.url)
-                showToast("已复制加速链接", x.url, "info", 2600L)
-            }
-            actionRow.addView(copyBtn, linearParams(0, WRAP, 1f))
-            val dlBtn = makeButton("下载", ButtonKind.SECONDARY, ButtonSize.SM, R.drawable.ic_download)
-            dlBtn.isEnabled = !unavailable
-            dlBtn.alpha = if (unavailable) 0.5f else 1f
-            dlBtn.setOnClickListener {
-                if (unavailable) return@setOnClickListener
-                val err = Engine.startDownload(c.input, if (x.direct) "direct" else x.mirrorId)
-                if (err.isNotEmpty()) showToast("无法开始下载", err, "error")
-                pollAfter(180L)
-            }
-            actionRow.addView(dlBtn, linearParams(0, WRAP, 1f, left = activity.dp(6)))
-            item.addView(actionRow, linearParams(MATCH, WRAP, top = activity.dp(6)))
-
-            convertLinks.addView(
-                item,
-                linearParams(
-                    MATCH,
-                    WRAP,
-                    bottom = if (index == c.candidates.lastIndex) 0 else activity.dp(6),
-                ),
-            )
         }
     }
 
@@ -1318,9 +736,6 @@ internal class NativeConsole(private val activity: MainActivity) {
         renderTop(d)
         renderHero(d)
         renderRoutes(d)
-        renderMirrors(d)
-        renderDownloads(d)
-        renderSettings(d)
     }
 
     private fun scanStats(scan: JSONObject?): ScanStats {
@@ -1389,16 +804,6 @@ internal class NativeConsole(private val activity: MainActivity) {
 
         metricOk.text = if (scan != null) "${stats.ok} / ${stats.total}" else "--"
         metricFast.text = stats.fastest?.let { "$it ms" } ?: "--"
-        val mirrors = d.optJSONArray("mirrors") ?: JSONArray()
-        if (mirrors.length() > 0) {
-            var okCount = 0
-            for (i in 0 until mirrors.length()) {
-                if (mirrors.optJSONObject(i)?.optBoolean("ok") == true) okCount += 1
-            }
-            metricMirrors.text = "$okCount / ${mirrors.length()}"
-        } else {
-            metricMirrors.text = "--"
-        }
 
         val desc = when {
             scanning -> "正在收集候选 IP 并验证 TLS 与 HTTPS，请稍候…"
@@ -1605,326 +1010,6 @@ internal class NativeConsole(private val activity: MainActivity) {
                 )
                 routesContainer.addView(row, linearParams(MATCH, WRAP))
             }
-        }
-    }
-
-    private fun renderMirrors(d: JSONObject) {
-        val mirrors = d.optJSONArray("mirrors") ?: JSONArray()
-        var avail = 0
-        for (i in 0 until mirrors.length()) {
-            if (mirrors.optJSONObject(i)?.optBoolean("ok") == true) avail += 1
-        }
-        styleBadge(
-            mirrorBadge,
-            "$avail / ${mirrors.length()} 可用",
-            if (avail > 0) BadgeKind.GREEN else BadgeKind.WARN,
-        )
-        val sig = mirrors.toString()
-        if (sig != mirrorsSig) {
-            mirrorsSig = sig
-            rebuildMirrorChips(mirrors)
-        }
-    }
-
-    private fun rebuildMirrorChips(mirrors: JSONArray) {
-        mirrorChips.removeAllViews()
-        if (mirrors.length() == 0) {
-            mirrorChips.addView(
-                activity.textView("暂无镜像配置", 12f, Palette.MUTED),
-                flowParams(),
-            )
-            return
-        }
-        for (i in 0 until mirrors.length()) {
-            val m = mirrors.optJSONObject(i) ?: continue
-            val testedAt = m.optLong("testedAt")
-            val ok = m.optBoolean("ok")
-            val latency = m.optLong("latencyMs")
-            val dotColor: Int
-            val valueText: String
-            val valueColor: Int
-            if (testedAt == 0L) {
-                dotColor = Palette.MUTED_DOT
-                valueText = "未检测"
-                valueColor = Palette.FAINT
-            } else if (ok) {
-                dotColor = Palette.ACCENT
-                valueText = "$latency ms"
-                valueColor = Palette.ACCENT3
-            } else {
-                dotColor = Palette.DANGER
-                valueText = "不可用"
-                valueColor = 0xFFFCA5A5.toInt()
-            }
-            val chip = LinearLayout(activity).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(activity.dp(7), activity.dp(3), activity.dp(7), activity.dp(3))
-                background = activity.shape(
-                    fill = Color.argb(6, 255, 255, 255),
-                    radiusDp = 999f,
-                    strokeColor = Palette.BORDER,
-                    strokeDp = 1f,
-                )
-                contentDescription = m.optString("template") +
-                    if (m.optString("error").isNotEmpty()) " · ${m.optString("error")}" else ""
-            }
-            val dot = DotView(activity).apply { setColors(dotColor) }
-            chip.addView(dot, linearParams(activity.dp(6), activity.dp(6), right = activity.dp(4)))
-            val name = activity.textView(
-                m.optString("name") + if (m.optBoolean("builtin")) "" else " · 自定义",
-                10.5f,
-                Palette.TEXT2,
-            ).apply {
-                setSingleLine(true)
-                ellipsize = android.text.TextUtils.TruncateAt.END
-                maxWidth = activity.dp(120)
-            }
-            chip.addView(name, linearParams(WRAP, WRAP))
-            val value = activity.textView(valueText, 10f, valueColor, mono = true).apply {
-                setSingleLine(true)
-            }
-            chip.addView(value, linearParams(WRAP, WRAP, left = activity.dp(4)))
-            mirrorChips.addView(chip, flowParams())
-        }
-    }
-
-    private fun renderDownloads(d: JSONObject) {
-        val tasks = d.optJSONArray("downloads") ?: JSONArray()
-        if (tasks.length() == 0) {
-            downloadList.removeAllViews()
-            downloadRows.clear()
-            downloadsStructSig = null
-            downloadsEmpty.visibility = View.VISIBLE
-            return
-        }
-        downloadsEmpty.visibility = View.GONE
-        val struct = StringBuilder()
-        for (i in 0 until tasks.length()) {
-            val t = tasks.optJSONObject(i) ?: continue
-            struct.append(t.optString("id")).append('|')
-                .append(t.optString("filename")).append('|')
-                .append(t.optString("status")).append('|')
-                .append(t.optString("source")).append('|')
-                .append(t.optString("error")).append('\n')
-        }
-        val sig = struct.toString()
-        if (sig != downloadsStructSig) {
-            downloadsStructSig = sig
-            rebuildDownloads(tasks)
-        } else {
-            for (i in 0 until tasks.length()) {
-                val t = tasks.optJSONObject(i) ?: continue
-                downloadRows[t.optString("id")]?.let { updateDownloadRow(it, t) }
-            }
-        }
-    }
-
-    private fun updateDownloadRow(row: DownloadRow, t: JSONObject) {
-        val status = t.optString("status")
-        val isDone = status == "done"
-        val isDownloading = status == "downloading"
-        val total = t.optLong("total")
-        val done = t.optLong("done")
-        val speed = t.optLong("speed")
-        val percent = if (isDone) {
-            1f
-        } else if (total > 0) {
-            (done.toFloat() / total).coerceIn(0f, 1f)
-        } else {
-            0f
-        }
-        row.bar.setIndeterminate(isDownloading && total <= 0)
-        row.bar.setProgress(percent)
-        val amount = if (total > 0) "${fmtBytes(done)} / ${fmtBytes(total)}" else fmtBytes(done)
-        val speedText = if (isDownloading && speed > 0) " · ${fmtRate(speed)}" else ""
-        row.amount.setTextIfChanged("$amount$speedText")
-        row.hint.setTextIfChanged(
-            when {
-                isDone -> "可点「打开」查看"
-                isDownloading -> "保持应用运行"
-                else -> ""
-            },
-        )
-    }
-
-    private fun rebuildDownloads(tasks: JSONArray) {
-        downloadList.removeAllViews()
-        downloadRows.clear()
-        for (i in 0 until tasks.length()) {
-            val t = tasks.optJSONObject(i) ?: continue
-            if (downloadList.childCount > 0) {
-                val divider = View(activity).apply { setBackgroundColor(Palette.DIVIDER) }
-                downloadList.addView(divider, linearParams(MATCH, activity.dp(1)))
-            }
-            val id = t.optString("id")
-            val filename = t.optString("filename").ifEmpty { "github-download" }
-            val status = t.optString("status")
-            val isDone = status == "done"
-            val isFailed = status == "failed"
-            val isCanceled = status == "canceled"
-            val isDownloading = status == "downloading"
-            val total = t.optLong("total")
-            val done = t.optLong("done")
-            val speed = t.optLong("speed")
-            val percent = if (isDone) 100f else if (total > 0) (done.toFloat() / total * 100f).coerceIn(0f, 100f) else 0f
-            val indeterminate = isDownloading && total <= 0
-
-            val item = LinearLayout(activity).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(0, activity.dp(9), 0, activity.dp(10))
-            }
-
-            val top = LinearLayout(activity).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.TOP
-            }
-            val main = LinearLayout(activity).apply {
-                orientation = LinearLayout.VERTICAL
-            }
-            main.addView(
-                activity.textView(filename, 12.5f, Palette.TEXT, medium = true).apply {
-                    setLineSpacing(0f, 1.35f)
-                },
-                linearParams(MATCH, WRAP),
-            )
-            val sourceText = t.optString("source")
-            val source = when {
-                sourceText.isNotEmpty() -> "通道 $sourceText"
-                isDownloading -> "正在选择通道…"
-                else -> "未分配通道"
-            }
-            val subText = source + if (isDone) " · 已保存到 系统「下载/GitHubGreen」" else ""
-            main.addView(
-                activity.textView(subText, 10.5f, Palette.FAINT, lineSpacingMult = 1.45f),
-                linearParams(MATCH, WRAP, top = activity.dp(1)),
-            )
-            top.addView(main, linearParams(0, WRAP, 1f, right = activity.dp(8)))
-
-            val side = LinearLayout(activity).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.END
-            }
-            val badge = TextView(activity)
-            when {
-                isDownloading -> styleBadge(badge, "下载中", BadgeKind.BLUE)
-                isDone -> styleBadge(badge, "已完成", BadgeKind.GREEN, R.drawable.ic_check)
-                isFailed -> styleBadge(badge, "失败", BadgeKind.RED)
-                else -> styleBadge(badge, "已取消", BadgeKind.DEFAULT)
-            }
-            side.addView(badge, linearParams(WRAP, WRAP))
-
-            val actions = LinearLayout(activity).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            }
-            when {
-                isDownloading -> {
-                    val cancel = makeButton("取消", ButtonKind.GHOST, ButtonSize.XS, R.drawable.ic_x)
-                    cancel.setOnClickListener {
-                        Engine.cancelDownload(id)
-                        pollAfter(180L)
-                    }
-                    actions.addView(cancel, linearParams(WRAP, WRAP))
-                }
-                isFailed || isCanceled -> {
-                    val retry = makeButton("重试", ButtonKind.SECONDARY, ButtonSize.XS, R.drawable.ic_rotate)
-                    retry.setOnClickListener {
-                        val err = Engine.retryDownload(id)
-                        if (err.isNotEmpty()) showToast("无法重试", err, "error")
-                        pollAfter(180L)
-                    }
-                    actions.addView(retry, linearParams(WRAP, WRAP))
-                    val remove = makeIconButton(
-                        R.drawable.ic_trash,
-                        0xFFFCA5A5.toInt(),
-                        "移除任务",
-                    )
-                    remove.setOnClickListener {
-                        Engine.removeDownload(id)
-                        pollAfter(180L)
-                    }
-                    actions.addView(remove, linearParams(activity.dp(32), activity.dp(32), left = activity.dp(5)))
-                }
-                else -> {
-                    val open = makeButton("打开", ButtonKind.SECONDARY, ButtonSize.XS, R.drawable.ic_folder)
-                    open.setOnClickListener {
-                        val err = Engine.openDownload(id)
-                        if (err.isNotEmpty()) showToast("无法打开文件", err, "warn")
-                    }
-                    actions.addView(open, linearParams(WRAP, WRAP))
-                    val remove = makeIconButton(
-                        R.drawable.ic_trash,
-                        0xFFFCA5A5.toInt(),
-                        "移除记录（不删除文件）",
-                    )
-                    remove.setOnClickListener {
-                        Engine.removeDownload(id)
-                        pollAfter(180L)
-                    }
-                    actions.addView(remove, linearParams(activity.dp(32), activity.dp(32), left = activity.dp(5)))
-                }
-            }
-            side.addView(actions, linearParams(WRAP, WRAP, top = activity.dp(5)))
-            top.addView(side, linearParams(WRAP, WRAP))
-            item.addView(top, linearParams(MATCH, WRAP))
-
-            val progressWrap = LinearLayout(activity).apply {
-                orientation = LinearLayout.VERTICAL
-            }
-            val bar = BarView(activity).apply {
-                if (isDone) {
-                    setBarColors(intArrayOf(0xFF16A34A.toInt(), 0xFF34D399.toInt()))
-                } else if (isFailed) {
-                    setBarColors(intArrayOf(0xFFB91C1C.toInt(), 0xFFF87171.toInt()))
-                }
-                setProgress(percent / 100f)
-                if (indeterminate) setIndeterminate(true)
-            }
-            progressWrap.addView(bar, linearParams(MATCH, activity.dp(5)))
-
-            val metaRow = LinearLayout(activity).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            val amount = if (total > 0) "${fmtBytes(done)} / ${fmtBytes(total)}" else fmtBytes(done)
-            val speedText = if (isDownloading && speed > 0) " · ${fmtRate(speed)}" else ""
-            val amountView = activity.textView("$amount$speedText", 10.5f, Palette.MUTED, mono = true)
-            metaRow.addView(amountView, linearParams(0, WRAP, 1f, right = activity.dp(10)))
-            val hintText = when {
-                isDone -> "可点「打开」查看"
-                isDownloading -> "保持应用运行"
-                else -> ""
-            }
-            val hintView = activity.textView(hintText, 10.5f, Palette.MUTED).apply {
-                gravity = Gravity.END
-            }
-            metaRow.addView(hintView, linearParams(WRAP, WRAP))
-            progressWrap.addView(metaRow, linearParams(MATCH, WRAP, top = activity.dp(5)))
-
-            if (isFailed && t.optString("error").isNotEmpty()) {
-                progressWrap.addView(
-                    activity.textView(t.optString("error"), 11f, 0xFFFCA5A5.toInt(), lineSpacingMult = 1.5f),
-                    linearParams(MATCH, WRAP, top = activity.dp(5)),
-                )
-            }
-            item.addView(progressWrap, linearParams(MATCH, WRAP, top = activity.dp(7)))
-
-            val row = DownloadRow(bar, amountView, hintView)
-            downloadRows[id] = row
-            updateDownloadRow(row, t)
-            downloadList.addView(item, linearParams(MATCH, WRAP))
-        }
-    }
-
-    private fun renderSettings(d: JSONObject) {
-        val custom = d.optJSONArray("customMirrors") ?: JSONArray()
-        val sig = custom.toString()
-        if (!settingsDirty && sig != settingsFormSig) {
-            settingsFormSig = sig
-            suppressMirrorWatcher = true
-            mirrorsInput.setText(custom.strings().joinToString("\n"))
-            suppressMirrorWatcher = false
         }
     }
 

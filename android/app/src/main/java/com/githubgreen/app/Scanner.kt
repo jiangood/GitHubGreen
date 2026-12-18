@@ -66,16 +66,6 @@ private val seedCandidates = mapOf(
     "codeload.github.com" to listOf("140.82.112.9", "140.82.113.9", "140.82.114.9", "140.82.116.9"),
 )
 
-private val builtinMirrorDefs = listOf(
-    Triple("gh-proxy-org", "gh-proxy.org", "https://gh-proxy.org/{url}"),
-    Triple("gh-proxy-com", "gh-proxy.com", "https://gh-proxy.com/{url}"),
-    Triple("ghproxy-vip", "ghproxy.vip", "https://ghproxy.vip/{url}"),
-    Triple("ghproxy-net", "ghproxy.net", "https://ghproxy.net/{url}"),
-    Triple("ghfast-top", "ghfast.top", "https://ghfast.top/{url}"),
-)
-
-internal const val MIRROR_TEST_URL = "https://github.com/octocat/Hello-World/archive/refs/heads/master.zip"
-
 internal val coreDomainsSet: Set<String> = coreDomains.toSet()
 
 private data class ProbeResult(
@@ -131,102 +121,6 @@ internal fun sourcePriority(name: String): Int = when {
     name == "Cloudflare" -> 5
     name == "Google" -> 6
     else -> 7
-}
-
-internal fun normalizeMirrorTemplate(rawInput: String): String {
-    var raw = rawInput.trim()
-    if (raw.isEmpty()) throw IllegalArgumentException("镜像地址为空")
-    if (!raw.contains("{url}")) raw = raw.trimEnd('/') + "/{url}"
-    if (raw.any { it.isWhitespace() }) throw IllegalArgumentException("镜像地址不能包含空白字符")
-    val sample = raw.replace("{url}", MIRROR_TEST_URL)
-    val url = try { URL(sample) } catch (_: Exception) { throw IllegalArgumentException("无效的镜像地址：$raw") }
-    if (url.protocol != "https" && url.protocol != "http") throw IllegalArgumentException("镜像地址必须以 http:// 或 https:// 开头")
-    if (url.userInfo != null) throw IllegalArgumentException("镜像地址不能包含账号或 Token")
-    return raw
-}
-
-internal fun buildMirrors(custom: List<String>, previous: List<Mirror>): List<Mirror> {
-    val cache = HashMap<String, Mirror>()
-    previous.forEach { cache[it.id + "|" + it.template] = it }
-    val out = ArrayList<Mirror>()
-    for (def in builtinMirrorDefs) {
-        val cached = cache["${def.first}|${def.third}"]
-        out.add(Mirror(def.first, def.second, def.third, true, cached?.ok ?: false, cached?.latencyMs ?: 0, cached?.testedAt ?: 0, cached?.error ?: ""))
-    }
-    val seen = HashSet<String>()
-    var idx = 0
-    for (raw in custom) {
-        val tpl = try { normalizeMirrorTemplate(raw) } catch (_: Exception) { continue }
-        if (!seen.add(tpl)) continue
-        idx += 1
-        val id = "custom-$idx"
-        val host = try { URL(tpl.replace("{url}", "")).host } catch (_: Exception) { "" }
-        val cached = cache["$id|$tpl"]
-        out.add(Mirror(id, if (host.isNotEmpty()) host else "自定义镜像", tpl, false, cached?.ok ?: false, cached?.latencyMs ?: 0, cached?.testedAt ?: 0, cached?.error ?: ""))
-    }
-    return out
-}
-
-internal fun applyMirrorResults(current: List<Mirror>, checked: List<Mirror>): List<Mirror> {
-    val byKey = HashMap<String, Mirror>()
-    checked.forEach { byKey[it.id + "|" + it.template] = it }
-    val out = current.map { m ->
-        val fresh = byKey[m.id + "|" + m.template]
-        if (fresh != null) m.copy(ok = fresh.ok, latencyMs = fresh.latencyMs, testedAt = fresh.testedAt, error = fresh.error) else m
-    }.sortedWith(compareByDescending<Mirror> { it.ok }.thenBy { if (it.ok) it.latencyMs else Long.MAX_VALUE })
-    return out
-}
-
-internal fun checkMirrors(mirrors: List<Mirror>): List<Mirror> {
-    if (mirrors.isEmpty()) return mirrors
-    val pool = Executors.newFixedThreadPool(minOf(8, mirrors.size))
-    return try {
-        val futures = mirrors.map { m ->
-            pool.submit(Callable {
-                val t0 = System.currentTimeMillis()
-                try {
-                    probeMirror(m.template)
-                    m.copy(ok = true, latencyMs = maxOf(1, System.currentTimeMillis() - t0), testedAt = System.currentTimeMillis(), error = "")
-                } catch (t: Throwable) {
-                    m.copy(ok = false, latencyMs = 0, testedAt = System.currentTimeMillis(), error = shortError(t))
-                }
-            })
-        }
-        val result = futures.map { it.get(15, TimeUnit.SECONDS) }
-        result.sortedWith(compareByDescending<Mirror> { it.ok }.thenBy { if (it.ok) it.latencyMs else Long.MAX_VALUE })
-    } catch (_: Throwable) {
-        mirrors
-    } finally {
-        pool.shutdownNow()
-    }
-}
-
-private fun probeMirror(template: String) {
-    val target = template.replace("{url}", MIRROR_TEST_URL)
-    val conn = URL(target).openConnection() as HttpURLConnection
-    try {
-        conn.instanceFollowRedirects = true
-        conn.connectTimeout = 6000
-        conn.readTimeout = 8000
-        conn.requestMethod = "GET"
-        conn.setRequestProperty("Range", "bytes=0-1023")
-        conn.setRequestProperty("Accept-Encoding", "identity")
-        conn.setRequestProperty("User-Agent", "GitHubGreen/${Engine.VERSION} Android")
-        val code = conn.responseCode
-        if (code != 200 && code != 206) throw IOException("HTTP $code")
-        val buf = ByteArray(1024)
-        var n = 0
-        conn.inputStream.use { input ->
-            while (n < buf.size) {
-                val r = input.read(buf, n, buf.size - n)
-                if (r < 0) break
-                n += r
-            }
-        }
-        if (n < 4 || buf[0] != 'P'.code.toByte() || buf[1] != 'K'.code.toByte()) throw IOException("返回内容不是有效的 ZIP 文件")
-    } finally {
-        conn.disconnect()
-    }
 }
 
 internal fun httpGetText(rawUrl: String, maxBytes: Int, readTimeoutMs: Int = 6000, connectTimeoutMs: Int = 5000): String {

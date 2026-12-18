@@ -78,14 +78,22 @@ private fun updateConnection(url: String, accept: String? = null): HttpURLConnec
 
 private fun updateCandidates(url: String): List<Pair<String, String>> {
     if (url.isEmpty()) return emptyList()
-    val direct = "直连" to url
-    val host = runCatching { URL(url).host }.getOrNull() ?: ""
-    if (!isGitHubHost(host)) return listOf(direct)
-    val mirrorsSnap = synchronized(Engine.lock) { Engine.mirrors.toList() }
-    val ordered = mirrorsSnap.filter { it.ok }.sortedBy { it.latencyMs } +
-        mirrorsSnap.filter { !it.ok }
-    val mirrorCandidates = ordered.map { it.name to it.template.replace("{url}", url) }
-    return mirrorCandidates + direct
+    return listOf("直连" to url)
+}
+
+private fun sanitizeFilename(input: String): String {
+    var name = input.trim().map { ch ->
+        if (ch.code < 32 || ch.code == 127 || ch in "<>:\"/\\|?*") '_' else ch
+    }.joinToString("").trim().trimEnd('.', ' ')
+    if (name.isEmpty() || name == "." || name == "..") return "github-download"
+    if (name.length > 120) {
+        val dot = name.lastIndexOf('.')
+        val ext = if (dot > 0 && name.length - dot <= 12) name.substring(dot) else ""
+        name = name.substring(0, 120 - ext.length) + ext
+    }
+    val base = name.substringBefore('.').uppercase()
+    if (base in setOf("CON", "PRN", "AUX", "NUL") || Regex("^(COM|LPT)[1-9]$").matches(base)) name = "_$name"
+    return name
 }
 
 private fun fetchUpdateText(url: String, apiAsset: Boolean): String {
