@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Build the Windows C# desktop package and Android release APK, then write
+# Build the Windows C# standalone exe and Android release APK, then write
 # dist/SHA256SUMS.txt. Linux desktop builds are intentionally not produced.
-# Requirements: .NET 8 SDK, zip (or python3), sha256sum; optional JDK 17+ and
-# Android SDK for the APK (skip with SKIP_ANDROID=1).
+# Requirements: .NET 8 SDK, sha256sum; optional JDK 17+ and Android SDK for the
+# APK (skip with SKIP_ANDROID=1). No Windows zip package is produced.
 # Override version with VERSION=x.y.z; tools via DOTNET/JAVA_HOME/ANDROID_HOME.
 set -euo pipefail
 
@@ -32,7 +32,7 @@ echo "==> 写入校验和"
 (
   cd "$DIST"
   rm -f SHA256SUMS.txt
-  CHECK_FILES=("$NAME-windows-amd64.zip")
+  CHECK_FILES=("$NAME.exe")
   if [[ -f "GitHubGreen-$VERSION-android.apk" ]]; then
     CHECK_FILES+=("GitHubGreen-$VERSION-android.apk")
   fi
@@ -40,6 +40,6 @@ echo "==> 写入校验和"
 )
 
 echo "==> 产物"
-ls -lh "$DIST/$NAME-windows-amd64.zip" "$DIST/$NAME-windows-amd64/GitHubGreen-$VERSION.exe" "$DIST/SHA256SUMS.txt"
+ls -lh "$DIST/$NAME.exe" "$DIST/SHA256SUMS.txt"
 [[ -f "$DIST/GitHubGreen-$VERSION-android.apk" ]] && ls -lh "$DIST/GitHubGreen-$VERSION-android.apk"
 cat "$DIST/SHA256SUMS.txt"

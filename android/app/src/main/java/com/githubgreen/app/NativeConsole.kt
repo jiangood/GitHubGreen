@@ -1,5 +1,6 @@
 package com.githubgreen.app
 
+import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.graphics.Color
@@ -51,6 +52,10 @@ internal class NativeConsole(private val activity: MainActivity) {
     private var vpnPending = false
     private var data: JSONObject? = null
     private var routesSig: String? = null
+    private var updateDialog: AlertDialog? = null
+    private var promptedAvailableVersion: String? = null
+    private var promptedReadyVersion: String? = null
+    private var approvedUpdateVersion: String? = null
 
     private val toasts = ArrayList<View>()
 
@@ -109,6 +114,13 @@ internal class NativeConsole(private val activity: MainActivity) {
     fun pause() {
         polling = false
         handler.removeCallbacks(pollRunnable)
+        val hadDialog = updateDialog != null
+        updateDialog?.dismiss()
+        updateDialog = null
+        if (hadDialog) {
+            promptedAvailableVersion = null
+            promptedReadyVersion = null
+        }
     }
 
     fun destroy() {
@@ -685,14 +697,44 @@ internal class NativeConsole(private val activity: MainActivity) {
         updateBtn.setOnClickListener {
             val u = data?.optJSONObject("update") ?: return@setOnClickListener
             if (!u.optBoolean("hasUpdate")) return@setOnClickListener
-            if (u.optString("state") == "ready") {
+            val latest = u.optString("latestVersion")
+            val st = u.optString("state", "available").ifEmpty { "available" }
+            if (st == "ready") {
+                updateDialog?.dismiss()
+                updateDialog = null
+                approvedUpdateVersion = latest
                 activity.installUpdateApk()
-            } else {
+            } else if (st != "downloading" && st != "verifying") {
+                updateDialog?.dismiss()
+                updateDialog = null
+                approvedUpdateVersion = latest
                 val err = Engine.startUpdateDownload()
                 if (err.isNotEmpty()) showToast("无法开始更新", err, "error")
             }
             pollAfter(150L)
         }
+    }
+
+    private fun showUpdateDialog(
+        title: String,
+        message: String,
+        positive: String,
+        onPositive: () -> Unit,
+    ) {
+        updateDialog?.dismiss()
+        if (activity.isFinishing) return
+        val dialog = AlertDialog.Builder(activity)
+            .setTitle(title)
+            .setMessage(message)
+            .setPositiveButton(positive) { _, _ ->
+                updateDialog = null
+                onPositive()
+            }
+            .setNegativeButton("稍后") { _, _ -> updateDialog = null }
+            .setOnCancelListener { updateDialog = null }
+            .create()
+        updateDialog = dialog
+        dialog.show()
     }
 
     // ------------------------------ state rendering ------------------------------
@@ -1018,22 +1060,27 @@ internal class NativeConsole(private val activity: MainActivity) {
         val show = u.optBoolean("hasUpdate") && u.optString("apkUrl").isNotEmpty()
         updateNotice.visibility = if (show) View.VISIBLE else View.GONE
         if (!show) {
+            updateDialog?.dismiss()
+            updateDialog = null
+            promptedAvailableVersion = null
+            promptedReadyVersion = null
+            approvedUpdateVersion = null
             activity.clearAutoInstallGuard()
             return
         }
 
         val st = u.optString("state", "available").ifEmpty { "available" }
+        val latest = u.optString("latestVersion")
+        val current = u.optString("currentVersion")
         val pct = u.optInt("progress", 0).coerceIn(0, 100)
         val total = u.optLong("total")
         val done = u.optLong("done")
         val speed = u.optLong("speed")
 
         if (st == "ready") {
-            updateTitle.setTextIfChanged("新版本 v${u.optString("latestVersion")} 已下载，准备自动安装")
+            updateTitle.setTextIfChanged("新版本 v$latest 已下载，准备安装")
         } else {
-            updateTitle.setTextIfChanged(
-                "发现新版本 v${u.optString("latestVersion")}（当前 v${u.optString("currentVersion")}）",
-            )
+            updateTitle.setTextIfChanged("发现新版本 v$latest（当前 v$current）")
         }
         val desc = when (st) {
             "downloading" -> {
@@ -1041,9 +1088,9 @@ internal class NativeConsole(private val activity: MainActivity) {
                 "正在自动下载更新包… $amount" + if (speed > 0) " · ${fmtRate(speed)}" else ""
             }
             "verifying" -> "下载完成，正在校验 SHA-256…"
-            "ready" -> "更新包已下载并通过校验，正在自动调起系统安装界面；若未自动弹出，可点击「立即安装」。"
+            "ready" -> "更新包已下载并通过校验，确认后将自动调起系统安装界面。"
             "error" -> "自动更新失败：${u.optString("error").ifEmpty { "请稍后重试" }}；可点击「重试更新」重新下载。"
-            else -> "将自动下载 APK 并校验 SHA-256，随后自动调起系统安装界面；同签名覆盖升级会保留数据与设置。"
+            else -> "发现新版本，是否立即升级？同意后将自动下载并校验 APK，随后自动调起系统安装界面。"
         }
         updateDesc.setTextIfChanged(desc)
 
@@ -1055,7 +1102,7 @@ internal class NativeConsole(private val activity: MainActivity) {
             "verifying" -> "校验中…"
             "ready" -> "立即安装"
             "error" -> "重试更新"
-            else -> "下载更新"
+            else -> "立即升级"
         }
         updateBtn.setTextIfChanged(label)
 
@@ -1074,9 +1121,34 @@ internal class NativeConsole(private val activity: MainActivity) {
             )
         }
         if (st == "ready") {
-            activity.maybeAutoInstallUpdate(u.optString("latestVersion"))
+            if (approvedUpdateVersion == latest) {
+                activity.maybeAutoInstallUpdate(latest)
+            } else if (promptedReadyVersion != latest) {
+                promptedReadyVersion = latest
+                showUpdateDialog(
+                    "新版本 v$latest 已就绪",
+                    "更新包已下载并通过 SHA-256 校验，是否立即安装？\n系统会调起安装界面，覆盖升级会保留数据与设置。",
+                    "立即安装",
+                ) {
+                    approvedUpdateVersion = latest
+                    activity.maybeAutoInstallUpdate(latest)
+                }
+            }
         } else {
             activity.clearAutoInstallGuard()
+            if (st == "available" && promptedAvailableVersion != latest) {
+                promptedAvailableVersion = latest
+                showUpdateDialog(
+                    "发现新版本 v$latest",
+                    "当前版本 v$current。\n是否立即下载新版本并自动升级？\n下载完成后会自动校验并调起系统安装界面。",
+                    "立即升级",
+                ) {
+                    approvedUpdateVersion = latest
+                    val err = Engine.startUpdateDownload()
+                    if (err.isNotEmpty()) showToast("无法开始更新", err, "error")
+                    pollAfter(150L)
+                }
+            }
         }
     }
 

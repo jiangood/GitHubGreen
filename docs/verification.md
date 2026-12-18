@@ -1,4 +1,12 @@
-# 验证记录（2.7.1）
+# 验证记录（2.8.0）
+
+## 双端更新确认、Windows exe 自动下载与单页 UI（2.8.0）
+
+- **更新交互**：Android `Update.kt` 不再在检查完成后静默自动下载；`NativeConsole` 在 `available` 状态弹窗询问，用户同意后才调用 `Engine.startUpdateDownload()` 并在 `ready` 状态自动调起安装器；启动时存在已下载更新包也会先询问再安装。Windows `MainForm` 在 `OnShown` 自动检查并每 6 小时定时检查，发现新版本弹窗询问，同意后自动下载并显示进度。
+- **Windows 仅下载 exe**：`UpdateService.PickWindowsAsset` 只选择 `GitHubGreen-*.exe` 资产；`DownloadAsync` 拒绝非 `.exe` 文件名；`scripts/build-windows.sh` 只输出 `dist/GitHubGreen-<版本>.exe`，`build.sh`、`ci.yml`、`release.yml` 同步改为 exe 产物与校验和，不再生成/上传 zip。
+- **Windows 单页 UI**：移除侧栏导航、设置页与页面切换，所有卡片合并到单页 `ScrollHost`，内容最大宽度 780 并居中；状态栏显示版本与平台信息。
+- **优选线路修复**：重写 `RouteListView` 为两行式行布局（域名+状态徽章 / IP 胶囊+延迟条），移除会干扰 `TextRenderer` 的 GDI+ `TranslateTransform`，改为行坐标直接偏移；IP 与状态在大 DPI 和滚动场景下固定显示。UI 冒烟测试注入示例线路并输出 `form-routes.png` 截图。
+- **验证**：Android Kotlin 全量源文件对照 Android API 36 `android.jar` 编译通过（退出码 0）；Windows Core 单元测试与 WinForms 编译/UI 冒烟测试、Android APK 构建由 GitHub Actions 工作流执行验证。
 
 ## Android 移除镜像下载（2.7.1）
 

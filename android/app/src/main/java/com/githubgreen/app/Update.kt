@@ -261,12 +261,6 @@ internal fun Engine.checkForUpdate() {
                     done = existing?.length() ?: 0,
                     total = existing?.length() ?: 0,
                 )
-                if (newer && existing == null) {
-                    val err = startUpdateDownload()
-                    if (err.isNotEmpty()) {
-                        emitEvent("无法自动下载更新", err, "warn")
-                    }
-                }
             } finally {
                 runCatching { conn.disconnect() }
             }

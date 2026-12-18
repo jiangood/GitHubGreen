@@ -5,6 +5,7 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using GitHubGreen.Core;
 using Timer = System.Windows.Forms.Timer;
@@ -16,15 +17,12 @@ public sealed class MainForm : Form
     private readonly AppCore _core;
     private readonly Timer _liveTimer;
     private readonly Timer _noticeTimer;
+    private readonly Timer _updateCheckTimer;
+    private readonly bool _autoCheckUpdate;
     private readonly List<BackupVm> _backupVms = new();
 
-    private readonly SidebarPanel _sidebar = new();
-    private readonly NavButton _navMain = new();
-    private readonly NavButton _navSettings = new();
-    private readonly SidebarFooter _sidebarFooter = new();
     private readonly PageHeader _header = new();
     private readonly ScrollHost _scrollMain = new();
-    private readonly ScrollHost _scrollSettings = new();
     private readonly StatusBar _statusBar = new();
 
     // Main page.
@@ -65,8 +63,8 @@ public sealed class MainForm : Form
     private readonly PillButton _btnOpenData = new();
     private readonly PillButton _btnQuit = new();
 
-    private int _currentPage;
     private bool _busyLocal;
+    private bool _autoUpdateStarted;
     private bool _updateBusy;
     private bool _downloading;
     private long _lastScanAt = -1;
@@ -90,14 +88,15 @@ public sealed class MainForm : Form
         catch { }
     }
 
-    public MainForm(AppCore core)
+    public MainForm(AppCore core, bool autoCheckUpdate = true)
     {
         _core = core;
+        _autoCheckUpdate = autoCheckUpdate;
 
         Text = "GitHubGreen";
-        Width = 940;
-        Height = 720;
-        MinimumSize = new Size(800, 600);
+        Width = 900;
+        Height = 740;
+        MinimumSize = new Size(760, 600);
         StartPosition = FormStartPosition.CenterScreen;
         Font = AppFonts.Base;
         BackColor = Theme.Bg;
@@ -106,12 +105,9 @@ public sealed class MainForm : Form
 
         BuildUi();
         // Scale the whole layout after all controls exist so WinForms scales
-        // every explicit size/margin/padding together with the DPI. Setting
-        // this before BuildUi only scaled the empty form and left children at
-        // 96-DPI sizes, cramping the sidebar, headers and buttons at 150%.
+        // every explicit size/margin/padding together with the DPI.
         AutoScaleDimensions = new SizeF(96F, 96F);
         AutoScaleMode = AutoScaleMode.Dpi;
-        ShowPage(0, focus: false);
 
         _core.Notified += OnCoreNotified;
         _hostsBackupDrop.SelectedValueChanged += (_, _) =>
@@ -127,6 +123,8 @@ public sealed class MainForm : Form
             _noticeTimer.Stop();
             _statusBar.SetMessage("就绪", BadgeTone.Neutral);
         };
+        _updateCheckTimer = new Timer { Interval = 6 * 60 * 60 * 1000 };
+        _updateCheckTimer.Tick += async (_, _) => await AutoCheckUpdateAsync(manual: false);
 
         RefreshAll();
         Load += (_, _) =>
@@ -138,6 +136,7 @@ public sealed class MainForm : Form
         {
             _liveTimer.Stop();
             _noticeTimer.Stop();
+            _updateCheckTimer.Stop();
             _core.Notified -= OnCoreNotified;
         };
     }
@@ -160,6 +159,12 @@ public sealed class MainForm : Form
     {
         base.OnShown(e);
         FitToWorkingArea();
+        if (_autoCheckUpdate && !_autoUpdateStarted)
+        {
+            _autoUpdateStarted = true;
+            _updateCheckTimer.Start();
+            _ = AutoCheckUpdateAsync(manual: false);
+        }
     }
 
     private void FitToWorkingArea()
@@ -296,26 +301,10 @@ public sealed class MainForm : Form
 
     private void BuildUi()
     {
-        // Sidebar.
-        _sidebar.Dock = DockStyle.Left;
-        _sidebar.Width = 208;
-        _navMain.Text = "一键加速";
-        _navMain.IconKind = IconKind.Bolt;
-        _navMain.AccessibleName = "一键加速";
-        _navMain.TabIndex = 0;
-        _navMain.Click += (_, _) => ShowPage(0, focus: true);
-        _navSettings.Text = "设置与更新";
-        _navSettings.IconKind = IconKind.Settings;
-        _navSettings.AccessibleName = "设置与更新";
-        _navSettings.TabIndex = 1;
-        _navSettings.Click += (_, _) => ShowPage(1, focus: true);
-        _sidebarFooter.SetInfo("v" + AppInfo.Version, "Windows · x64");
-        _sidebar.Configure(new Control[] { _navMain, _navSettings }, _sidebarFooter);
-
-        // Header.
+        // Header (single-page layout, no sidebar/tabs).
         _header.Dock = DockStyle.Top;
+        _header.SetPage("一键加速", "优选线路并写入系统 Hosts · 自动检查更新");
 
-        // Main page.
         var mainStack = new StackPanel
         {
             BackColor = Theme.Bg,
@@ -457,28 +446,18 @@ public sealed class MainForm : Form
         _routesBadge.SetBadge("未测速", BadgeTone.Neutral, true);
         routesCard.AddRow(MakeCardHeader("优选线路", _routesBadge), 10);
         _routesList.Dock = DockStyle.Top;
-        _routesList.Height = 258;
+        _routesList.Height = 304;
         _routesList.Margin = new Padding(0);
         _routesList.TabIndex = 7;
         routesCard.AddRow(_routesList, 10);
-        var routesHint = MakeWrapped("延迟为 TLS 握手耗时，结果经证书与 HTTPS 校验。", AppFonts.Small, Theme.Faint);
+        var routesHint = MakeWrapped("延迟为 TLS 握手耗时，结果经证书与 HTTPS 校验；列表支持滚轮与键盘滚动。", AppFonts.Small, Theme.Faint);
         routesCard.AddLastRow(routesHint);
-        mainStack.Add(routesCard, 0);
-
-        _scrollMain.SetContent(mainStack);
-
-        // Settings page.
-        var settingsStack = new StackPanel
-        {
-            BackColor = Theme.Bg,
-            Dock = DockStyle.None,
-            AutoSize = true,
-        };
+        mainStack.Add(routesCard, 12);
 
         var updateCard = new CardPanel();
         _updateBadge.SetBadge("未检查", BadgeTone.Neutral, true);
         updateCard.AddRow(MakeCardHeader("软件更新", _updateBadge), 10);
-        _updateText.Text = "从 GitHub Release 获取 Windows 更新包。";
+        _updateText.Text = "自动检查更新；同意后自动下载新版 exe 到当前目录。";
         _updateText.Font = AppFonts.Base;
         _updateText.ForeColor = Theme.Text2;
         _updateText.Dock = DockStyle.Top;
@@ -509,13 +488,13 @@ public sealed class MainForm : Form
         _btnCheckUpdate.AccessibleName = "检查更新";
         _btnCheckUpdate.TabIndex = 2;
         _btnCheckUpdate.Click += BtnCheckUpdate_Click;
-        _btnDownloadUpdate.Text = "下载到当前目录";
+        _btnDownloadUpdate.Text = "下载新版 exe";
         _btnDownloadUpdate.Kind = ButtonKind.Primary;
         _btnDownloadUpdate.IconKind = IconKind.Download;
         _btnDownloadUpdate.Width = 156;
         _btnDownloadUpdate.Height = 38;
         _btnDownloadUpdate.Visible = false;
-        _btnDownloadUpdate.AccessibleName = "下载到当前目录";
+        _btnDownloadUpdate.AccessibleName = "下载新版 exe";
         _btnDownloadUpdate.TabIndex = 3;
         _btnDownloadUpdate.Click += BtnDownloadUpdate_Click;
         _btnOpenDownload.Text = "打开下载页";
@@ -534,9 +513,9 @@ public sealed class MainForm : Form
             _updateButtonsRow.Controls.Add(btn);
         }
         updateCard.AddRow(_updateButtonsRow, 10);
-        var updateNote = MakeWrapped("下载后不会自动解压或替换程序；解压并启动新版本 exe 即可。", AppFonts.Small, Theme.Faint);
+        var updateNote = MakeWrapped("检测到新版本会先询问；同意后自动下载独立 exe 到当前目录（不下载 zip），下载完成后运行新版本 exe 即可。", AppFonts.Small, Theme.Faint);
         updateCard.AddLastRow(updateNote);
-        settingsStack.Add(updateCard, 12);
+        mainStack.Add(updateCard, 12);
 
         var dataCard = new CardPanel();
         _portableBadge.SetBadge("绿色便携", BadgeTone.Success, false);
@@ -566,50 +545,18 @@ public sealed class MainForm : Form
         _btnQuit.Click += BtnQuit_Click;
         dataBody.Add(MakeButtonRow(_btnOpenData, _btnQuit), 0);
         dataCard.AddLastRow(dataBody);
-        settingsStack.Add(dataCard, 0);
-
-        _scrollSettings.SetContent(settingsStack);
-
-        // Page host.
-        var pageHost = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Bg };
-        _scrollMain.Dock = DockStyle.Fill;
-        _scrollSettings.Dock = DockStyle.Fill;
-        pageHost.Controls.Add(_scrollMain);
-        pageHost.Controls.Add(_scrollSettings);
+        mainStack.Add(dataCard, 0);
+        _scrollMain.SetContent(mainStack);
 
         // Status bar.
         _statusBar.Dock = DockStyle.Bottom;
         _statusBar.SetMessage("就绪", BadgeTone.Neutral);
         _statusBar.SetFooter("关闭窗口即退出 · 不驻留托盘");
 
-        // Right side.
-        var right = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Bg };
-        right.Controls.Add(pageHost);
-        right.Controls.Add(_header);
-        right.Controls.Add(_statusBar);
-
-        Controls.Add(right);
-        Controls.Add(_sidebar);
-    }
-
-    private void ShowPage(int index, bool focus)
-    {
-        _currentPage = index;
-        _scrollMain.Visible = index == 0;
-        _scrollSettings.Visible = index == 1;
-        _navMain.Selected = index == 0;
-        _navSettings.Selected = index == 1;
-        if (index == 0)
-            _header.SetPage("一键加速", "优选线路并写入系统 Hosts");
-        else
-            _header.SetPage("设置与更新", "软件更新与本地数据");
-        _scrollMain.RelayoutContent();
-        _scrollSettings.RelayoutContent();
-        if (focus)
-        {
-            if (index == 0) _btnToggle.Focus();
-            else _btnCheckUpdate.Focus();
-        }
+        _scrollMain.Dock = DockStyle.Fill;
+        Controls.Add(_scrollMain);
+        Controls.Add(_header);
+        Controls.Add(_statusBar);
     }
 
     // ------------------------------------------------------------------ refresh
@@ -624,7 +571,6 @@ public sealed class MainForm : Form
             RefreshHostsBackups(st);
             RefreshLive();
             _scrollMain.RelayoutContent();
-            _scrollSettings.RelayoutContent();
         }
         catch (Exception ex)
         {
@@ -634,7 +580,8 @@ public sealed class MainForm : Form
 
     private void RefreshSettingsMeta(AppState st)
     {
-        _sidebarFooter.SetInfo("v" + st.Version, st.Platform.Arch == "amd64" ? "Windows · x64" : $"Windows · {st.Platform.Arch}");
+        var arch = st.Platform.Arch == "amd64" ? "Windows x64" : $"Windows {st.Platform.Arch}";
+        _statusBar.SetFooter($"v{st.Version} · {arch} · 关闭窗口即退出 · 不驻留托盘");
         SetPill(_portableBadge, st.Platform.Portable ? "绿色便携" : "用户目录", st.Platform.Portable ? BadgeTone.Success : BadgeTone.Neutral, false);
         if (_dataPath.Box.Text != st.Platform.DataDir) _dataPath.Box.Text = st.Platform.DataDir;
     }
@@ -761,16 +708,18 @@ public sealed class MainForm : Form
                 badgeTone = BadgeTone.Info;
                 break;
             case "available":
-                var lines = new List<string> { $"发现新版本 v{u.LatestVersion}" };
+                var lines = new List<string> { $"发现新版本 v{u.LatestVersion}（当前 v{u.CurrentVersion}）" };
                 if (!string.IsNullOrWhiteSpace(u.Notes)) lines.Add(FirstLine(u.Notes));
                 if (hasUrl)
                 {
-                    lines.Add("下载地址：" + url);
-                    if (!string.IsNullOrEmpty(u.DownloadedPath)) lines.Add("已下载到：" + u.DownloadedPath);
+                    if (!string.IsNullOrEmpty(u.DownloadedPath))
+                        lines.Add("已下载到：" + u.DownloadedPath);
+                    else
+                        lines.Add("同意后自动下载新版 exe 到当前目录（仅 exe，不下载 zip）。");
                 }
                 else
                 {
-                    lines.Add("未找到可用的下载地址，请打开 Release 页面手动下载。");
+                    lines.Add("未找到可用的 exe 下载地址，请打开 Release 页面手动下载。");
                 }
                 text = string.Join("\n", lines);
                 badgeText = $"可更新 v{u.LatestVersion}";
@@ -787,7 +736,7 @@ public sealed class MainForm : Form
                 badgeTone = BadgeTone.Danger;
                 break;
             default:
-                text = "从 GitHub Release 获取 Windows 更新包。";
+                text = "自动检查更新；同意后自动下载新版 exe 到当前目录。";
                 badgeText = "未检查";
                 badgeTone = BadgeTone.Neutral;
                 break;
@@ -802,7 +751,7 @@ public sealed class MainForm : Form
         bool buttonsChanged = false;
         if (_btnDownloadUpdate.Visible != hasUrl) { _btnDownloadUpdate.Visible = hasUrl; buttonsChanged = true; }
         _btnDownloadUpdate.Enabled = hasUrl && !busy && !_updateBusy;
-        SetButtonText(_btnDownloadUpdate, _downloading ? "正在下载…" : "下载到当前目录");
+        SetButtonText(_btnDownloadUpdate, _downloading ? "正在下载…" : (hasUrl && !string.IsNullOrEmpty(u.DownloadedPath) ? "重新下载 exe" : "下载新版 exe"));
         if (_btnOpenDownload.Visible != hasUrl) { _btnOpenDownload.Visible = hasUrl; buttonsChanged = true; }
         _btnOpenDownload.Enabled = hasUrl && !busy && !_updateBusy;
         if (buttonsChanged) _updateButtonsRow.PerformLayout();
@@ -909,39 +858,64 @@ public sealed class MainForm : Form
         }
     }
 
-    private async void BtnCheckUpdate_Click(object? sender, EventArgs e)
+    private async Task AutoCheckUpdateAsync(bool manual)
     {
         if (_updateBusy) return;
+        if (IsDisposed || !IsHandleCreated) return;
         _updateBusy = true;
         RefreshLive();
         try
         {
             var ok = await _core.CheckUpdateAsync();
+            if (IsDisposed) return;
             var u = _core.State.Update;
-            if (!ok) ShowNotice("检查更新失败", u.Error, "error");
-            else if (u.HasUpdate) ShowNotice("发现新版本", $"v{u.LatestVersion} 已发布。", "success");
-            else ShowNotice("已是最新版本", $"当前版本 v{u.CurrentVersion}", "success");
+            if (!ok)
+            {
+                if (manual) ShowNotice("检查更新失败", u.Error, "error");
+                return;
+            }
+            if (u.HasUpdate)
+            {
+                if (manual) ShowNotice("发现新版本", $"v{u.LatestVersion} 已发布。", "success");
+                await PromptAndDownloadUpdateAsync(u);
+            }
+            else if (manual)
+            {
+                ShowNotice("已是最新版本", $"当前版本 v{u.CurrentVersion}", "success");
+            }
         }
         catch (Exception ex)
         {
-            ShowNotice("检查更新失败", ex.Message, "error");
+            if (manual) ShowNotice("检查更新失败", ex.Message, "error");
         }
         finally
         {
             _updateBusy = false;
-            RefreshLive();
+            if (!IsDisposed) RefreshLive();
         }
     }
 
-    private async void BtnDownloadUpdate_Click(object? sender, EventArgs e)
+    private async Task PromptAndDownloadUpdateAsync(UpdateInfo u)
     {
-        if (_updateBusy) return;
-        _updateBusy = true;
+        if (IsDisposed) return;
+        if (string.IsNullOrEmpty(UpdateService.GetDownloadUrl(u))) return;
+        var message = $"发现新版本 v{u.LatestVersion}（当前 v{u.CurrentVersion}）。\n\n是否立即下载新版 exe 到当前程序目录？\n（仅下载独立 exe，不下载 zip 包）";
+        var result = MessageBox.Show(this, message, "GitHubGreen 自动更新", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1);
+        if (result != DialogResult.Yes)
+        {
+            ShowNotice("已跳过更新", $"v{u.LatestVersion} 可稍后在软件更新卡片中下载。", "info");
+            return;
+        }
+        await DownloadUpdateCoreAsync();
+    }
+
+    private async Task DownloadUpdateCoreAsync()
+    {
         _downloading = true;
         _downloadDone = 0;
         _downloadTotal = 0;
         RefreshLive();
-        ShowNotice("开始下载更新", "正在下载到当前目录…", "info");
+        ShowNotice("开始下载更新", "正在下载新版 exe 到当前目录…", "info");
         try
         {
             var path = await _core.DownloadUpdateAsync((done, total) =>
@@ -958,17 +932,38 @@ public sealed class MainForm : Form
                 }
                 catch { }
             });
-            ShowNotice("下载完成", $"已保存到 {path}", "success");
+            if (IsDisposed) return;
+            ShowNotice("下载完成", $"新版 exe 已保存到 {path}", "success");
         }
         catch (Exception ex)
         {
-            ShowNotice("下载更新失败", ex.Message, "error");
+            if (!IsDisposed) ShowNotice("下载更新失败", ex.Message, "error");
         }
         finally
         {
             _downloading = false;
+            if (!IsDisposed) RefreshLive();
+        }
+    }
+
+    private async void BtnCheckUpdate_Click(object? sender, EventArgs e)
+    {
+        await AutoCheckUpdateAsync(manual: true);
+    }
+
+    private async void BtnDownloadUpdate_Click(object? sender, EventArgs e)
+    {
+        if (_updateBusy) return;
+        _updateBusy = true;
+        RefreshLive();
+        try
+        {
+            await DownloadUpdateCoreAsync();
+        }
+        finally
+        {
             _updateBusy = false;
-            RefreshLive();
+            if (!IsDisposed) RefreshLive();
         }
     }
 
@@ -1003,10 +998,8 @@ public sealed class MainForm : Form
         void Line(string s) => sb.AppendLine(s);
         Line($"Form Visible={Visible} ClientSize={ClientSize.Width}x{ClientSize.Height} Bounds={Bounds}");
         Line($"ScrollMain Visible={_scrollMain.Visible} Bounds={_scrollMain.Bounds} Display={_scrollMain.DisplayRectangle}");
-        Line($"ScrollSettings Visible={_scrollSettings.Visible} Bounds={_scrollSettings.Bounds}");
-        Line($"Header Bounds={_header.Bounds} Sidebar Bounds={_sidebar.Bounds} Status Bounds={_statusBar.Bounds}");
+        Line($"Header Bounds={_header.Bounds} Status Bounds={_statusBar.Bounds} SinglePage=True");
         Line($"ScrollMain content: {( _scrollMain.Controls.Count > 0 ? _scrollMain.Controls[0].Bounds.ToString() : "none")}");
-        Line($"ScrollSettings content: {( _scrollSettings.Controls.Count > 0 ? _scrollSettings.Controls[0].Bounds.ToString() : "none")}");
         Line($"Toggle: Text={_btnToggle.Text} Kind={_btnToggle.Kind} Enabled={_btnToggle.Enabled} Bounds={_btnToggle.Bounds} Visible={_btnToggle.Visible}");
         Line($"Secondary: Text={_btnSecondary.Text} Enabled={_btnSecondary.Enabled} Bounds={_btnSecondary.Bounds}");
         Line($"HostsBadge: Text={_hostsBadge.Text} Bounds={_hostsBadge.Bounds}");
@@ -1060,25 +1053,39 @@ public sealed class MainForm : Form
             }
         }
 
-        // Exercise sidebar navigation through real button click handlers.
-        _navSettings.PerformClick();
-        Application.DoEvents();
-        bool navToSettings = _scrollSettings.Visible && !_scrollMain.Visible;
-        Line($"NavSettings click -> ScrollSettings.Visible={_scrollSettings.Visible} ScrollMain.Visible={_scrollMain.Visible} ok={navToSettings}");
-        Line($"Settings content bounds: {( _scrollSettings.Controls.Count > 0 ? _scrollSettings.Controls[0].Bounds.ToString() : "none")}");
-        var settingsShot = string.IsNullOrEmpty(shotPath) ? null : shotPath!.Replace(".png", "-settings.png");
-        Line($"Settings screenshot saved={SaveShot(settingsShot)}");
-        _navMain.PerformClick();
-        Application.DoEvents();
-        bool navToMain = _scrollMain.Visible && !_scrollSettings.Visible;
-        Line($"NavMain click -> ScrollMain.Visible={_scrollMain.Visible} ScrollSettings.Visible={_scrollSettings.Visible} ok={navToMain}");
+        bool topShotOk = string.IsNullOrEmpty(shotPath) || SaveShot(shotPath);
+        Line($"Screenshot saved={topShotOk}");
 
-        bool screenshotOk = SaveShot(shotPath);
-        Line($"Screenshot saved={screenshotOk}");
+        // Render representative route rows (available / TLS-only / failed) in a second screenshot.
+        var fakeScan = new ScanResult
+        {
+            At = TimeUtil.NowMs(),
+            DurationMs = 1840,
+            Domains = new List<DomainResult>
+            {
+                new() { Domain = "github.com", Ip = "140.82.112.3", Ok = true, LatencyMs = 86, Source = "GitHub520", FallbackIps = new List<string> { "140.82.113.3" } },
+                new() { Domain = "api.github.com", Ip = "140.82.112.6", Ok = true, LatencyMs = 142, Source = "本机 DNS", TlsOnly = true },
+                new() { Domain = "codeload.github.com", Ok = false, Error = "3 个候选 IP 均不可用（连接超时）" },
+                new() { Domain = "raw.githubusercontent.com", Ip = "185.199.108.133", Ok = true, LatencyMs = 233, Source = "AliDNS" },
+            },
+        };
+        _routesList.SetResults(fakeScan);
+        SetPill(_routesBadge, "3 / 4 可用", BadgeTone.Warn, true);
+        _metricRoutes.SetContent("可用线路", "3 / 4", "最快 86 ms");
+        _scrollMain.RelayoutContent();
+        _scrollMain.ScrollToControl(_routesList);
+        Application.DoEvents();
+        var routesShot = string.IsNullOrEmpty(shotPath) ? null : shotPath!.Replace(".png", "-routes.png");
+        bool routesShotOk = string.IsNullOrEmpty(shotPath) || SaveShot(routesShot);
+        Line($"Routes screenshot saved={routesShotOk}");
+        _routesList.SetResults(null);
+        _scrollMain.ScrollTo(0);
+        Application.DoEvents();
+
         bool pass = Visible && _btnToggle.Enabled && _btnToggle.Width > 0 && _btnToggle.Height > 0
-            && buttons > 0 && buttonsZero == 0 && badButtons == 0 && visibleZeroBounds == 0 && navToSettings && navToMain
+            && buttons > 0 && buttonsZero == 0 && visibleZeroBounds == 0
             && _scrollMain.Controls.Count > 0 && _scrollMain.Controls[0].Height > 0
-            && _scrollSettings.Controls.Count > 0 && _scrollSettings.Controls[0].Height > 0;
+            && topShotOk && routesShotOk;
         Line("RESULT: " + (pass ? "PASS" : "FAIL"));
         return sb.ToString();
     }

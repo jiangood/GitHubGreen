@@ -124,6 +124,7 @@ internal sealed class ScrollHost : Panel
     private bool _dragging;
     private int _dragStartY;
     private int _dragStartScroll;
+    private int _contentX;
 
     public ScrollHost()
     {
@@ -136,6 +137,7 @@ internal sealed class ScrollHost : Panel
     public void SetContent(Control content)
     {
         _content = content;
+        _contentX = Padding.Left;
         content.Location = new Point(Padding.Left, Padding.Top);
         Controls.Add(content);
         HookWheel(content);
@@ -166,11 +168,33 @@ internal sealed class ScrollHost : Panel
     private void ApplyScroll()
     {
         if (_content != null)
-            _content.Location = new Point(Padding.Left, Padding.Top - _scroll);
+            _content.Location = new Point(_contentX, Padding.Top - _scroll);
         Invalidate();
     }
 
     public void RelayoutContent() => LayoutContent();
+
+    public void ScrollTo(int y)
+    {
+        int next = Math.Max(0, Math.Min(_maxScroll, y));
+        if (next == _scroll) return;
+        _scroll = next;
+        ApplyScroll();
+    }
+
+    public void ScrollToControl(Control? control)
+    {
+        if (control == null || _content == null) return;
+        int y = 0;
+        Control? cur = control;
+        while (cur != null && cur != _content)
+        {
+            y += cur.Top;
+            cur = cur.Parent;
+        }
+        if (cur != _content) return;
+        ScrollTo(y - Theme.S(this, 12));
+    }
 
     protected override void OnResize(EventArgs eventargs)
     {
@@ -185,7 +209,9 @@ internal sealed class ScrollHost : Panel
         try
         {
             int scrollbarReserve = 10;
-            int width = Math.Max(160, ClientSize.Width - Padding.Horizontal - scrollbarReserve);
+            int available = Math.Max(160, ClientSize.Width - Padding.Horizontal - scrollbarReserve);
+            int width = Math.Min(available, Theme.S(this, 780));
+            _contentX = Padding.Left + Math.Max(0, (available - width) / 2);
             var limit = new Size(width, 0);
             if (_content.MinimumSize != limit) _content.MinimumSize = limit;
             if (_content.MaximumSize != limit) _content.MaximumSize = limit;
@@ -942,7 +968,7 @@ internal sealed class RouteListView : Control
     {
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor | ControlStyles.Selectable, true);
         BackColor = Color.Transparent;
-        Height = 258;
+        Height = 304;
         TabStop = true;
         AccessibleRole = AccessibleRole.List;
         AccessibleName = "优选线路";
@@ -959,13 +985,12 @@ internal sealed class RouteListView : Control
         Invalidate();
     }
 
-    private int RowHeight => Theme.S(this, 44);
-    private int HeaderHeight => Theme.S(this, 34);
+    private int TopPad => Theme.S(this, 8);
     private int BottomPad => Theme.S(this, 8);
+    private int RowHeight => Theme.S(this, 62);
     private int ScrollbarWidth => Theme.S(this, 6);
 
-    private Rectangle BodyRect => new Rectangle(0, HeaderHeight, Math.Max(1, Width - ScrollbarWidth - Theme.S(this, 4)), Math.Max(1, Height - HeaderHeight - BottomPad));
-
+    private Rectangle BodyRect => new Rectangle(0, TopPad, Math.Max(1, Width - ScrollbarWidth - Theme.S(this, 4)), Math.Max(1, Height - TopPad - BottomPad));
     private int ContentHeight => _rows.Count * RowHeight;
 
     private void ComputeLayout()
@@ -994,8 +1019,8 @@ internal sealed class RouteListView : Control
     {
         if (_maxScroll <= 0) return RectangleF.Empty;
         float scale = Theme.Scale(this);
-        float trackTop = HeaderHeight;
-        float trackHeight = Math.Max(1, Height - HeaderHeight - BottomPad);
+        float trackTop = TopPad;
+        float trackHeight = Math.Max(1, Height - TopPad - BottomPad);
         float totalHeight = ContentHeight;
         float thumbHeight = Math.Max(32f * scale, trackHeight * (BodyRect.Height / (float)Math.Max(1, totalHeight)));
         thumbHeight = Math.Min(thumbHeight, trackHeight);
@@ -1019,17 +1044,18 @@ internal sealed class RouteListView : Control
             return;
         }
         var body = BodyRect;
-        DrawHeader(g, scale);
         var state = g.Save();
-        g.SetClip(new Rectangle(body.X + 1, body.Y, body.Width - 2, body.Height));
-        g.TranslateTransform(0, -_scroll);
+        g.SetClip(body);
+        int rowX = Theme.S(this, 8);
+        int rowWidth = Math.Max(40, Width - ScrollbarWidth - Theme.S(this, 18));
         for (int i = 0; i < _rows.Count; i++)
         {
-            int top = HeaderHeight + i * RowHeight;
-            var rowRect = new Rectangle(Theme.S(this, 6), top, Math.Max(1, Width - ScrollbarWidth - Theme.S(this, 16)), RowHeight);
+            int top = TopPad + i * RowHeight - _scroll;
+            if (top + RowHeight < body.Top || top > body.Bottom) continue;
+            var rowRect = new Rectangle(rowX, top, rowWidth, RowHeight);
             if (i == _hoverRow)
             {
-                Theme.FillRoundRect(g, rowRect, 7f * scale, Color.FromArgb(19, 39, 30));
+                Theme.FillRoundRect(g, rowRect, 8f * scale, Color.FromArgb(19, 39, 30));
             }
             DrawRow(g, _rows[i], rowRect, scale, i == _rows.Count - 1);
         }
@@ -1060,86 +1086,51 @@ internal sealed class RouteListView : Control
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
     }
 
-    private (int x, int w)[] Columns()
-    {
-        int left = Theme.S(this, 14);
-        int total = Math.Max(80, Width - Theme.S(this, 28) - ScrollbarWidth);
-        float[] fractions = { 0.33f, 0.16f, 0.19f, 0.18f, 0.14f };
-        var result = new (int, int)[fractions.Length];
-        int x = left;
-        int used = 0;
-        for (int i = 0; i < fractions.Length; i++)
-        {
-            int w = i == fractions.Length - 1 ? total - used : (int)Math.Round(total * fractions[i]);
-            result[i] = (x, Math.Max(1, w));
-            x += w;
-            used += w;
-        }
-        return result;
-    }
-
-    private void DrawHeader(Graphics g, float scale)
-    {
-        var cols = Columns();
-        string[] titles = { "域名", "来源", "IP", "延迟", "状态" };
-        int y = Theme.S(this, 8);
-        int h = Theme.S(this, 20);
-        for (int i = 0; i < titles.Length; i++)
-        {
-            var rect = new Rectangle(cols[i].x + Theme.S(this, 2), y, Math.Max(1, cols[i].w - Theme.S(this, 6)), h);
-            TextRenderer.DrawText(g, titles[i], AppFonts.Small, rect, Theme.Faint,
-                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
-        }
-        using var pen = new Pen(Theme.Divider, 1f);
-        g.DrawLine(pen, Theme.S(this, 12), HeaderHeight - 1, Width - ScrollbarWidth - Theme.S(this, 10), HeaderHeight - 1);
-    }
-
     private void DrawRow(Graphics g, DomainResult d, Rectangle rowRect, float scale, bool last)
     {
-        var cols = Columns();
-        int cy = rowRect.Top + rowRect.Height / 2;
-        int textH = Theme.S(this, 22);
-
-        var domainRect = new Rectangle(cols[0].x + Theme.S(this, 2), cy - textH / 2, Math.Max(1, cols[0].w - Theme.S(this, 8)), textH);
-        TextRenderer.DrawText(g, d.Domain, AppFonts.BaseBold, domainRect, Theme.Text,
-            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
-
-        string source = !string.IsNullOrWhiteSpace(d.Source) ? d.Source : (d.Ok ? "已验证" : d.Error);
-        var sourceRect = new Rectangle(cols[1].x + Theme.S(this, 2), cy - textH / 2, Math.Max(1, cols[1].w - Theme.S(this, 6)), textH);
-        TextRenderer.DrawText(g, source, AppFonts.Small, sourceRect, d.Ok ? Theme.Muted : Theme.Faint,
-            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
-
-        var ipRect = new Rectangle(cols[2].x + Theme.S(this, 2), cy - textH / 2, Math.Max(1, cols[2].w - Theme.S(this, 8)), textH);
-        if (d.Ok && !string.IsNullOrEmpty(d.Ip))
-        {
-            var chip = new RectangleF(ipRect.X - 2, ipRect.Y + 1, Math.Max(20, ipRect.Width + 2), ipRect.Height - 2);
-            Theme.FillRoundRect(g, chip, 6f * scale, Theme.SurfaceAlt, Theme.Divider);
-            var inner = new Rectangle(ipRect.X + 4, ipRect.Y, Math.Max(1, ipRect.Width - 6), ipRect.Height);
-            TextRenderer.DrawText(g, d.Ip, AppFonts.Mono, inner, Color.FromArgb(189, 247, 213),
-                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
-        }
-        else
-        {
-            TextRenderer.DrawText(g, "—", AppFonts.Mono, ipRect, Theme.Faint,
-                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
-        }
-
-        DrawLatency(g, d, cols[3], cy, textH, scale);
+        int padX = Theme.S(this, 4);
+        int lineH = Theme.S(this, 22);
+        int firstTop = rowRect.Top + Theme.S(this, 9);
+        int secondTop = rowRect.Top + Theme.S(this, 34);
 
         string badgeText = !d.Ok ? "不可用" : (d.TlsOnly ? "仅 TLS" : "可用");
         BadgeTone tone = !d.Ok ? BadgeTone.Danger : (d.TlsOnly ? BadgeTone.Warn : BadgeTone.Success);
         var badgeFont = AppFonts.SmallBold;
         var badgeSize = TextRenderer.MeasureText(badgeText, badgeFont, new Size(4096, 1024), TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
-        int padX = Theme.S(this, 7);
-        int badgeW = Math.Min(cols[4].w - Theme.S(this, 2), badgeSize.Width + padX * 2);
-        int badgeH = Math.Min(rowRect.Height - Theme.S(this, 14), badgeSize.Height + Theme.S(this, 6));
-        if (badgeW > Theme.S(this, 24))
+        int padBadgeX = Theme.S(this, 8);
+        int badgeW = Math.Min(rowRect.Width / 2, badgeSize.Width + padBadgeX * 2);
+        int badgeH = Math.Min(lineH, badgeSize.Height + Theme.S(this, 5));
+        var badgeRect = new RectangleF(rowRect.Right - badgeW - padX, firstTop + (lineH - badgeH) / 2f, badgeW, badgeH);
+        Theme.FillRoundRect(g, badgeRect, badgeH / 2f, ToneColors.Background(tone), ToneColors.Border(tone));
+        TextRenderer.DrawText(g, badgeText, badgeFont, Rectangle.Round(badgeRect), ToneColors.Foreground(tone),
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
+
+        int domainW = Math.Max(1, rowRect.Width - badgeW - padX * 2 - Theme.S(this, 8));
+        var domainRect = new Rectangle(rowRect.Left + padX, firstTop, domainW, lineH);
+        TextRenderer.DrawText(g, d.Domain, AppFonts.BaseBold, domainRect, Theme.Text,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
+
+        if (d.Ok && !string.IsNullOrEmpty(d.Ip))
         {
-            var badgeRect = new RectangleF(cols[4].x + Theme.S(this, 2), cy - badgeH / 2f, badgeW, badgeH);
-            Theme.FillRoundRect(g, badgeRect, badgeH / 2f, ToneColors.Background(tone), ToneColors.Border(tone));
-            var textRect = new Rectangle((int)badgeRect.X, (int)badgeRect.Y, (int)badgeRect.Width, (int)badgeRect.Height);
-            TextRenderer.DrawText(g, badgeText, badgeFont, textRect, ToneColors.Foreground(tone),
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
+            int latencyW = Math.Min(Theme.S(this, 132), Math.Max(Theme.S(this, 84), rowRect.Width / 3));
+            int ipMaxW = Math.Max(Theme.S(this, 80), rowRect.Width - latencyW - padX * 3);
+            var ipSize = TextRenderer.MeasureText(d.Ip, AppFonts.Mono, new Size(4096, 1024), TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
+            int ipW = Math.Min(ipMaxW, Math.Max(Theme.S(this, 44), ipSize.Width + Theme.S(this, 14)));
+            var chip = new RectangleF(rowRect.Left + padX, secondTop + Theme.S(this, 1), ipW, lineH - Theme.S(this, 2));
+            Theme.FillRoundRect(g, chip, 6f * scale, Theme.SurfaceAlt, Theme.Divider);
+            var ipRect = new Rectangle((int)chip.X + Theme.S(this, 7), (int)chip.Y, Math.Max(1, (int)chip.Width - Theme.S(this, 11)), (int)chip.Height);
+            TextRenderer.DrawText(g, d.Ip, AppFonts.Mono, ipRect, Color.FromArgb(189, 247, 213),
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
+
+            var latencyCell = new Rectangle(rowRect.Right - latencyW - padX, secondTop, latencyW, lineH);
+            DrawLatency(g, d, latencyCell, scale);
+        }
+        else
+        {
+            string err = string.IsNullOrWhiteSpace(d.Error) ? "未通过验证" : d.Error;
+            var errRect = new Rectangle(rowRect.Left + padX, secondTop, Math.Max(1, rowRect.Width - padX * 2), lineH);
+            TextRenderer.DrawText(g, err, AppFonts.Small, errRect, Theme.Muted,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
         }
 
         if (!last)
@@ -1149,34 +1140,26 @@ internal sealed class RouteListView : Control
         }
     }
 
-    private void DrawLatency(Graphics g, DomainResult d, (int x, int w) col, int cy, int textH, float scale)
+    private void DrawLatency(Graphics g, DomainResult d, Rectangle cell, float scale)
     {
-        int x = col.x + Theme.S(this, 2);
-        int w = Math.Max(1, col.w - Theme.S(this, 8));
-        if (!d.Ok)
-        {
-            TextRenderer.DrawText(g, "—", AppFonts.Mono, new Rectangle(x, cy - textH / 2, w, textH), Theme.Faint,
-                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
-            return;
-        }
-        Color barColor = d.LatencyMs <= 150 ? Theme.Accent : d.LatencyMs <= 400 ? Theme.Warn : Theme.Danger;
+        int cy = cell.Top + cell.Height / 2;
         string label = $"{d.LatencyMs} ms";
         var labelSize = TextRenderer.MeasureText(label, AppFonts.Mono, new Size(4096, 1024), TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
-        int labelW = Math.Min(w, labelSize.Width + 2);
-        int barW = Math.Max(0, w - labelW - Theme.S(this, 6));
-        if (barW >= 8)
+        int labelW = Math.Min(Math.Max(Theme.S(this, 46), labelSize.Width + 2), cell.Width);
+        int barW = Math.Max(0, cell.Width - labelW - Theme.S(this, 6));
+        if (barW >= Theme.S(this, 12))
         {
             int barH = Theme.S(this, 5);
-            var track = new RectangleF(x, cy - barH / 2f, barW, barH);
+            var track = new RectangleF(cell.X, cy - barH / 2f, barW, barH);
             Theme.FillRoundRect(g, track, barH / 2f, Theme.AccentTint);
-            float ratio = Math.Max(0.12f, Math.Min(1f, d.LatencyMs / 800f));
+            Color barColor = d.LatencyMs <= 300 ? Theme.Accent : d.LatencyMs <= 800 ? Theme.Warn : Theme.Danger;
+            float ratio = Math.Max(0.16f, Math.Min(1f, 1.12f - d.LatencyMs / 1800f));
             var fill = new RectangleF(track.X, track.Y, Math.Max(barH, track.Width * ratio), track.Height);
             Theme.FillRoundRect(g, fill, barH / 2f, barColor);
-            x += barW + Theme.S(this, 6);
-            w = Math.Max(1, col.x + col.w - x - Theme.S(this, 4));
         }
-        TextRenderer.DrawText(g, label, AppFonts.Mono, new Rectangle(x, cy - textH / 2, w, textH), Color.FromArgb(209, 250, 229),
-            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
+        var labelRect = new Rectangle(cell.Right - labelW, cell.Top, labelW, cell.Height);
+        TextRenderer.DrawText(g, label, AppFonts.Mono, labelRect, Color.FromArgb(209, 250, 229),
+            TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
     }
 
     private void DrawScrollbar(Graphics g, float scale)
@@ -1185,8 +1168,8 @@ internal sealed class RouteListView : Control
         if (thumb.IsEmpty) return;
         g.SmoothingMode = SmoothingMode.AntiAlias;
         float trackX = thumb.X;
-        float trackTop = HeaderHeight;
-        float trackHeight = Math.Max(1, Height - HeaderHeight - BottomPad);
+        float trackTop = TopPad;
+        float trackHeight = Math.Max(1, Height - TopPad - BottomPad);
         var track = new RectangleF(trackX, trackTop, thumb.Width, trackHeight);
         Theme.FillRoundRect(g, track, thumb.Width / 2f, Color.FromArgb(14, 31, 24));
         Theme.FillRoundRect(g, thumb, thumb.Width / 2f, _dragging ? Theme.Accent : Theme.BorderStrong);
@@ -1216,7 +1199,7 @@ internal sealed class RouteListView : Control
         {
             var thumb = ThumbRect();
             if (thumb.IsEmpty) return;
-            float trackHeight = Math.Max(1, Height - HeaderHeight - BottomPad);
+            float trackHeight = Math.Max(1, Height - TopPad - BottomPad);
             float travel = Math.Max(1, trackHeight - thumb.Height);
             int delta = (int)Math.Round((e.Y - _dragStartY) / travel * _maxScroll);
             int next = Math.Max(0, Math.Min(_maxScroll, _dragStartScroll + delta));
@@ -1261,8 +1244,8 @@ internal sealed class RouteListView : Control
             }
             else
             {
-                float trackTop = HeaderHeight;
-                float trackHeight = Math.Max(1, Height - HeaderHeight - BottomPad - thumb.Height);
+                float trackTop = TopPad;
+                float trackHeight = Math.Max(1, Height - TopPad - BottomPad - thumb.Height);
                 float ratio = trackHeight > 0 ? (e.Y - trackTop - thumb.Height / 2f) / trackHeight : 0;
                 ratio = Math.Max(0, Math.Min(1, ratio));
                 _scroll = (int)Math.Round(ratio * _maxScroll);

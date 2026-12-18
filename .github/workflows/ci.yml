@@ -109,6 +109,6 @@ jobs:
           retention-days: 7
           if-no-files-found: error
           path: |
-            dist/GitHubGreen-*-windows-amd64.zip
+            dist/GitHubGreen-*.exe
             dist/GitHubGreen-*-android.apk
             dist/SHA256SUMS.txt

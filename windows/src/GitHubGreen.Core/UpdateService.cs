@@ -23,7 +23,11 @@ public sealed class UpdateService
         {
             var name = a.TryGetProperty("name", out var n) ? n.AsString() ?? "" : "";
             var url = a.TryGetProperty("browser_download_url", out var u) ? u.AsString() ?? "" : "";
-            if (name.StartsWith("GitHubGreen-") && name.EndsWith("-windows-amd64.zip")) asset = url;
+            if (name.StartsWith("GitHubGreen-", StringComparison.OrdinalIgnoreCase)
+                && name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            {
+                asset = url;
+            }
         }
         return asset;
     }
@@ -79,7 +83,7 @@ public sealed class UpdateService
             var has = !pre && !draft && tag.Length > 0 && !string.IsNullOrEmpty(assetUrl) && IsNewer(tag, current);
             var state = has ? "available" : "upToDate";
             if (!has && IsNewer(tag, current) && string.IsNullOrEmpty(assetUrl)) state = "error";
-            var err = state == "error" ? $"最新版本 v{tag} 没有适用于 Windows x64 的安装包" : "";
+            var err = state == "error" ? $"最新版本 v{tag} 没有适用于 Windows x64 的 exe" : "";
             _mutate(u =>
             {
                 u.CurrentVersion = current; u.LatestVersion = tag; u.HasUpdate = has; u.ReleaseUrl = html; u.Notes = notes;
@@ -106,6 +110,8 @@ public sealed class UpdateService
         Directory.CreateDirectory(dir);
         var name = Path.GetFileName(string.IsNullOrWhiteSpace(info.AssetName) ? FileNameFromUrl(info.AssetUrl) : info.AssetName);
         if (string.IsNullOrWhiteSpace(name)) throw new InvalidOperationException("无法确定更新包文件名");
+        if (!name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Windows 更新仅支持 exe 文件，不下载 zip 包");
         var target = Path.Combine(dir, name);
         var part = target + ".part";
         try

@@ -135,6 +135,6 @@ jobs:
           prerelease: ${{ contains(steps.version.outputs.version, '-') }}
           fail_on_unmatched_files: true
           files: |
-            dist/GitHubGreen-${{ steps.version.outputs.version }}-windows-amd64.zip
+            dist/GitHubGreen-${{ steps.version.outputs.version }}.exe
             dist/GitHubGreen-${{ steps.version.outputs.version }}-android.apk
             dist/SHA256SUMS.txt

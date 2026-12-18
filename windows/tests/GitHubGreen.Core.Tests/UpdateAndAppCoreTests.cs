@@ -5,11 +5,11 @@ namespace GitHubGreen.Core.Tests;
 public sealed class UpdateAndAppCoreTests
 {
     [Fact]
-    public async Task UpdateService_DownloadsZipToCurrentDirectory()
+    public async Task UpdateService_DownloadsExeToCurrentDirectory()
     {
         using var server = new MiniHttpServer();
         using var tmp = new TempDir();
-        const string assetName = "GitHubGreen-9.9.9-windows-amd64.zip";
+        const string assetName = "GitHubGreen-9.9.9.exe";
         var payload = new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 };
         server.AddFile("/" + assetName, payload);
         var state = new UpdateInfo
@@ -31,6 +31,18 @@ public sealed class UpdateAndAppCoreTests
         Assert.Equal(payload.Length, lastDone);
         Assert.Equal(payload.Length, lastTotal);
         Assert.False(File.Exists(path + ".part"));
+
+        var zip = new UpdateInfo
+        {
+            CurrentVersion = AppInfo.Version,
+            LatestVersion = "9.9.9",
+            HasUpdate = true,
+            AssetName = "GitHubGreen-9.9.9-windows-amd64.zip",
+            AssetUrl = "https://example.com/GitHubGreen-9.9.9-windows-amd64.zip",
+            State = "available",
+        };
+        var zipFailed = await Assert.ThrowsAsync<InvalidOperationException>(() => service.DownloadAsync(zip));
+        Assert.Contains("exe", zipFailed.Message);
 
         var missing = new UpdateInfo { HasUpdate = false };
         var failed = await Assert.ThrowsAsync<InvalidOperationException>(() => service.DownloadAsync(missing));

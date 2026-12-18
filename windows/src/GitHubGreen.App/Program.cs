@@ -128,7 +128,7 @@ internal static class Program
             File.WriteAllText(hostsFile, "127.0.0.1 localhost\r\n", new UTF8Encoding(false));
             Environment.SetEnvironmentVariable("GITHUBGREEN_HOSTS_FILE", hostsFile);
             var core = new AppCore(dataDirOverride: Path.Combine(tempRoot, "data"));
-            var form = new MainForm(core);
+            var form = new MainForm(core, autoCheckUpdate: false);
             form.Shown += (_, _) =>
             {
                 var timer = new System.Windows.Forms.Timer { Interval = 800 };
