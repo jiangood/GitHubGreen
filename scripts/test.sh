@@ -29,9 +29,4 @@ echo "==> dotnet build (WinForms 客户端 net48)"
 "$DOTNET" build "$ROOT/windows/src/GitHubGreen.App/GitHubGreen.App.csproj" \
   -c Release --nologo -p:Version="$VERSION"
 
-echo "==> Android WebView JS syntax"
-if command -v node >/dev/null 2>&1; then
-  node --check android/app/src/main/assets/www/app.js
-fi
-
 echo "全部检查通过。"

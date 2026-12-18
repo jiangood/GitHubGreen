@@ -198,10 +198,19 @@ private fun Engine.downloadApkFile(url: String, part: File, info: UpdateInfo) {
     }
 }
 
+private const val UPDATE_CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L
+
+internal fun Engine.checkForUpdateIfDue() {
+    val now = System.currentTimeMillis()
+    if (now - lastUpdateCheckAt < UPDATE_CHECK_INTERVAL_MS) return
+    checkForUpdate()
+}
+
 internal fun Engine.checkForUpdate() {
     val currentState = updateInfo.state
     if (currentState == "downloading" || currentState == "verifying" || currentState == "ready") return
     if (!updateChecking.compareAndSet(false, true)) return
+    lastUpdateCheckAt = System.currentTimeMillis()
     io.execute {
         try {
             val conn = updateConnection(
@@ -244,6 +253,12 @@ internal fun Engine.checkForUpdate() {
                     done = existing?.length() ?: 0,
                     total = existing?.length() ?: 0,
                 )
+                if (newer && existing == null) {
+                    val err = startUpdateDownload()
+                    if (err.isNotEmpty()) {
+                        emitEvent("无法自动下载更新", err, "warn")
+                    }
+                }
             } finally {
                 runCatching { conn.disconnect() }
             }

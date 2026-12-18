@@ -1,4 +1,11 @@
-# 验证记录（2.6.2）
+# 验证记录（2.7.0）
+
+## Android 原生界面（2.7.0）
+
+- 将 Android 端界面由 WebView（`assets/www` 的 HTML/CSS/JS）改为原生 Kotlin 视图：新增 `NativeConsole.kt`（单页控制台与状态渲染）、`NativeTheme.kt`（主题色/圆角/文字/按钮辅助）、`NativeWidgets.kt`（品牌 Logo、状态圆点、进度条与 FlowLayout 自绘控件）及 13 个矢量图标；删除全部 WebView、JS 桥接与前端静态资源，`MainActivity` 直接构造原生界面并保留 VPN 授权、安装权限与更新安装流程。
+- 保持原功能与交互：DNS 加速开关、测速、优选线路列表与 IP 复制、GitHub 链接转换/镜像选择/复制/下载、镜像状态胶囊、下载任务（原地进度刷新、取消/重试/打开/移除）、自定义镜像保存、私人 DNS 提示、Toast 与底部提示、输入链接本地持久化。
+- **Android 自动升级**：`GGApp` 启动检查与 `MainActivity.onResume` 节流检查（6 小时）发现新版本后，`Update.kt` 自动启动应用内下载并校验 SHA-256；`NativeConsole` 轮询到 `ready` 状态后自动调用 `MainActivity.maybeAutoInstallUpdate` 调起系统安装器，缺少未知来源安装权限时自动跳转授权页并在返回后继续安装；每版本每次进程仅自动触发一次，避免取消安装后循环弹窗，同时保留手动重试/立即安装按钮。
+- 验证：使用 Kotlin 编译器对全部 Android Kotlin 源文件（含资源 `R` 桩）对照 Android API 36 `android.jar` 编译通过（退出码 0）；新增矢量图标 XML 均通过 XML 解析检查。当前容器未安装完整 Android SDK/Gradle 缓存，未在本机执行完整 APK 打包。
 
 环境：Windows 实机（主屏 2160×1440 @150%，副屏 1600×900 @100%），.NET SDK `8.0.428`（本地临时安装），Windows Forms / .NET Framework 4.8。真实桌面会话中运行 WinForms 客户端与 `--ui-smoke` 冒烟测试并截图检查；本地构建与打包流程保持不变。
 

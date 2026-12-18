@@ -1,25 +1,15 @@
 package com.githubgreen.app
 
 import android.Manifest
-import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Color
 import android.net.Uri
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.util.Log
-import android.webkit.ConsoleMessage
-import android.webkit.JavascriptInterface
-import android.webkit.WebChromeClient
-import android.webkit.WebResourceRequest
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import java.io.File
 
 class MainActivity : Activity() {
@@ -28,13 +18,12 @@ class MainActivity : Activity() {
         private const val REQ_VPN = 1001
         private const val REQ_NOTIFICATIONS = 1002
         private const val REQ_INSTALL_PERMISSION = 1003
-        private const val TAG = "GitHubGreen"
     }
 
-    private lateinit var webView: WebView
+    private lateinit var console: NativeConsole
     private var pendingInstallPermission = false
+    private var autoInstallHandledVersion: String? = null
 
-    @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Engine.init(applicationContext)
@@ -43,38 +32,8 @@ class MainActivity : Activity() {
         ) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIFICATIONS)
         }
-        webView = WebView(this).apply {
-            setBackgroundColor(Color.parseColor("#06100C"))
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            settings.allowFileAccess = true
-            settings.textZoom = 100
-            settings.setSupportZoom(false)
-            settings.builtInZoomControls = false
-            settings.loadWithOverviewMode = true
-            settings.useWideViewPort = true
-            webChromeClient = object : WebChromeClient() {
-                override fun onConsoleMessage(msg: ConsoleMessage): Boolean {
-                    Log.d(TAG, "web: ${msg.message()}")
-                    return true
-                }
-            }
-            webViewClient = object : WebViewClient() {
-                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                    val uri = request.url
-                    if (uri.scheme == "file") return false
-                    return try {
-                        startActivity(Intent(Intent.ACTION_VIEW, uri))
-                        true
-                    } catch (_: Throwable) {
-                        true
-                    }
-                }
-            }
-            addJavascriptInterface(Bridge(), "GGAndroid")
-            loadUrl("file:///android_asset/www/index.html")
-        }
-        setContentView(webView)
+        console = NativeConsole(this)
+        setContentView(console.root)
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -93,6 +52,13 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         continuePendingInstall()
+        console.resume()
+        Engine.checkForUpdateIfDue()
+    }
+
+    override fun onPause() {
+        console.pause()
+        super.onPause()
     }
 
     private fun continuePendingInstall() {
@@ -110,7 +76,20 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun installUpdateApk() {
+    internal fun maybeAutoInstallUpdate(latestVersion: String) {
+        val info = Engine.updateInfo
+        if (info.state != "ready" || info.apkName.isEmpty()) return
+        val key = latestVersion.ifEmpty { info.apkName }
+        if (autoInstallHandledVersion == key) return
+        autoInstallHandledVersion = key
+        installUpdateApk()
+    }
+
+    internal fun clearAutoInstallGuard() {
+        autoInstallHandledVersion = null
+    }
+
+    internal fun installUpdateApk() {
         val info = Engine.updateInfo
         if (info.state != "ready" || info.apkName.isEmpty()) {
             Engine.emitEvent("无法安装更新", "更新包尚未下载并校验完成，请先点击「下载更新」。", "warn")
@@ -174,7 +153,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun beginVpnFlow() {
+    internal fun beginVpnFlow() {
         if (GGVpnService.running) return
         if (!Engine.hasUsableRoutes()) {
             if (Engine.scanning) {
@@ -205,103 +184,35 @@ class MainActivity : Activity() {
         }
     }
 
-    inner class Bridge {
-        @JavascriptInterface
-        fun getState(): String = Engine.stateJson()
-
-        @JavascriptInterface
-        fun scan() {
-            Engine.scan()
-        }
-
-        @JavascriptInterface
-        fun startVpn() {
-            runOnUiThread { beginVpnFlow() }
-        }
-
-        @JavascriptInterface
-        fun stopVpn() {
-            runOnUiThread {
-                try {
-                    if (GGVpnService.running) {
-                        startService(Intent(this@MainActivity, GGVpnService::class.java).setAction(GGVpnService.ACTION_STOP))
-                    } else {
-                        stopService(Intent(this@MainActivity, GGVpnService::class.java))
-                    }
-                } catch (_: Throwable) {
-                }
+    internal fun stopVpn() {
+        try {
+            if (GGVpnService.running) {
+                startService(Intent(this, GGVpnService::class.java).setAction(GGVpnService.ACTION_STOP))
+            } else {
+                stopService(Intent(this, GGVpnService::class.java))
             }
+        } catch (_: Throwable) {
         }
+    }
 
-        @JavascriptInterface
-        fun saveCustomMirrors(text: String): String = Engine.saveCustomMirrors(text)
-
-        @JavascriptInterface
-        fun download(url: String, mirror: String): String = Engine.startDownload(url, mirror)
-
-        @JavascriptInterface
-        fun downloadUpdate(): String = Engine.startUpdateDownload()
-
-        @JavascriptInterface
-        fun installUpdate() {
-            runOnUiThread { installUpdateApk() }
-        }
-
-        @JavascriptInterface
-        fun cancelDownload(id: String) {
-            Engine.cancelDownload(id)
-        }
-
-        @JavascriptInterface
-        fun retryDownload(id: String): String = Engine.retryDownload(id)
-
-        @JavascriptInterface
-        fun removeDownload(id: String) {
-            Engine.removeDownload(id)
-        }
-
-        @JavascriptInterface
-        fun openDownload(id: String): String = Engine.openDownload(id)
-
-        @JavascriptInterface
-        fun copy(text: String) {
-            runOnUiThread {
-                try {
-                    val cm = getSystemService(ClipboardManager::class.java)
-                    cm.setPrimaryClip(ClipData.newPlainText("GitHubGreen", text))
-                } catch (_: Throwable) {
-                }
-            }
-        }
-
-        @JavascriptInterface
-        fun openPrivateDnsSettings() {
-            runOnUiThread {
-                try {
-                    startActivity(Intent("android.settings.PRIVATE_DNS_SETTINGS"))
-                } catch (_: Throwable) {
-                    try {
-                        startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS))
-                    } catch (_: Throwable) {
-                    }
-                }
+    internal fun openPrivateDnsSettings() {
+        try {
+            startActivity(Intent("android.settings.PRIVATE_DNS_SETTINGS"))
+        } catch (_: Throwable) {
+            try {
+                startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS))
+            } catch (_: Throwable) {
             }
         }
     }
 
     @Deprecated("Keeps the service alive in the background when the user presses Back.")
     override fun onBackPressed() {
-        if (this::webView.isInitialized && webView.canGoBack()) {
-            webView.goBack()
-        } else {
-            moveTaskToBack(true)
-        }
+        moveTaskToBack(true)
     }
 
     override fun onDestroy() {
-        if (this::webView.isInitialized) {
-            webView.destroy()
-        }
+        console.destroy()
         super.onDestroy()
     }
 }

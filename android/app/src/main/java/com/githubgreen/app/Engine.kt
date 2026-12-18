@@ -41,6 +41,8 @@ object Engine {
     internal var lastEvent: Event? = null
     @Volatile
     internal var updateInfo: UpdateInfo = UpdateInfo()
+    @Volatile
+    internal var lastUpdateCheckAt: Long = 0L
 
     private val prefs: SharedPreferences
         get() = appContext!!.getSharedPreferences("githubgreen", Context.MODE_PRIVATE)
