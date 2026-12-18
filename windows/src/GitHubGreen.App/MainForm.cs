@@ -1073,7 +1073,7 @@ public sealed class MainForm : Form
         SetPill(_routesBadge, "3 / 4 可用", BadgeTone.Warn, true);
         _metricRoutes.SetContent("可用线路", "3 / 4", "最快 86 ms");
         _scrollMain.RelayoutContent();
-        _scrollMain.ScrollToControl(_routesList);
+        _scrollMain.ScrollToControlTop(_routesList);
         Application.DoEvents();
         var routesShot = string.IsNullOrEmpty(shotPath) ? null : shotPath!.Replace(".png", "-routes.png");
         bool routesShotOk = string.IsNullOrEmpty(shotPath) || SaveShot(routesShot);

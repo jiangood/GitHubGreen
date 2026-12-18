@@ -182,7 +182,7 @@ internal sealed class ScrollHost : Panel
         ApplyScroll();
     }
 
-    public void ScrollToControl(Control? control)
+    public void ScrollToControlTop(Control? control)
     {
         if (control == null || _content == null) return;
         int y = 0;
