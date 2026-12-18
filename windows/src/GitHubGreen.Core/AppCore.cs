@@ -13,6 +13,7 @@ public sealed class AppCore
     private readonly bool _portable;
     private ScanResult? _scan;
     private long _hostsAppliedAt;
+    private bool _autoStart;
     private bool _scanning;
     private bool _accelerating;
     private UpdateInfo _update = new() { CurrentVersion = AppInfo.Version, State = "idle" };
@@ -62,8 +63,9 @@ public sealed class AppCore
         Directory.CreateDirectory(_backupsDir);
 
         LoadState();
+        try { StartupService.SetEnabled(_exePath, _autoStart); } catch { }
         _updateService = new UpdateService(
-            () => Path.GetDirectoryName(_exePath) ?? AppDomain.CurrentDomain.BaseDirectory,
+            () => Path.Combine(_dataDir, "updates"),
             mutate => MutateUpdate(mutate));
         SaveState();
     }
@@ -80,6 +82,7 @@ public sealed class AppCore
             var ps = Json.Deserialize<PersistedState>(File.ReadAllText(StatePath)) ?? new PersistedState();
             _scan = ps.Scan;
             _hostsAppliedAt = ps.HostsAppliedAt;
+            _autoStart = ps.AutoStart;
         }
         catch
         {
@@ -95,7 +98,7 @@ public sealed class AppCore
         try
         {
             PersistedState ps;
-            lock (_gate) ps = new PersistedState { Scan = _scan, HostsAppliedAt = _hostsAppliedAt };
+            lock (_gate) ps = new PersistedState { Scan = _scan, HostsAppliedAt = _hostsAppliedAt, AutoStart = _autoStart };
             var tmp = StatePath + ".tmp";
             File.WriteAllText(tmp, Json.Serialize(ps), new UTF8Encoding(false));
             Compat.MoveReplace(tmp, StatePath);
@@ -113,13 +116,14 @@ public sealed class AppCore
                 st = new AppState
                 {
                     Version = AppInfo.Version,
+                    AutoStart = _autoStart,
                     Scan = _scan,
                     Busy = new BusyInfo { Scanning = _scanning, Accelerating = _accelerating },
                     Update = UpdateSnapshot(),
                     Platform = new PlatformInfo { OS = "windows", Arch = "amd64", DataDir = _dataDir, Executable = _exePath, Portable = _portable },
                 };
             }
-            var h = new HostsInfo { Path = _hostsPath, Writable = HostsService.CanWrite(_hostsPath), NeedsElevation = !HostsService.CanWrite(_hostsPath), Backups = HostsService.ListBackups(_backupsDir) };
+            var h = new HostsInfo { Path = _hostsPath, Writable = HostsService.CanWrite(_hostsPath), NeedsElevation = !HostsService.CanWrite(_hostsPath) };
             try
             {
                 var content = HostsService.ReadHosts(_hostsPath);
@@ -180,7 +184,7 @@ public sealed class AppCore
             if (!scan.Domains.Any(d => d.Ok && !string.IsNullOrEmpty(d.Ip)))
                 throw new InvalidOperationException("未找到可用线路，请检查网络后重试。");
             var entries = await ApplyHostsBlockAsync(scan).ConfigureAwait(false);
-            Notify("Hosts 加速已开启", $"{entries} 条优选 IP 已写入 Hosts 并生效；修改前已自动备份，可随时恢复。", "success");
+            Notify("Hosts 加速已开启", $"{entries} 条优选 IP 已写入 Hosts 并生效；修改前已自动备份。", "success");
         }
         finally
         {
@@ -204,6 +208,51 @@ public sealed class AppCore
         return entries;
     }
 
+    public bool AutoStart
+    {
+        get { lock (_gate) return _autoStart; }
+    }
+
+    public void SetAutoStart(bool enabled)
+    {
+        StartupService.SetEnabled(_exePath, enabled);
+        lock (_gate) _autoStart = enabled;
+        SaveState();
+        Notify(enabled ? "已开启开机启动" : "已关闭开机启动",
+            enabled ? "登录 Windows 后会自动启动 GitHubGreen。" : "已从当前用户启动项中移除 GitHubGreen。",
+            "success");
+    }
+
+    public const int AutoRefreshIntervalMinutes = 30;
+
+    /// <summary>Re-scan routes and update the managed Hosts block while acceleration is active.</summary>
+    public async Task<bool> AutoRefreshHostsAsync(CancellationToken ct = default)
+    {
+        if (!HostsService.HasManagedBlock(HostsService.ReadHosts(_hostsPath))) return false;
+        lock (_gate)
+        {
+            if (_scanning || _accelerating) return false;
+            _scanning = true;
+            _accelerating = true;
+        }
+        try
+        {
+            var scan = await RunScanCoreAsync(ct).ConfigureAwait(false);
+            if (!scan.Domains.Any(d => d.Ok && !string.IsNullOrEmpty(d.Ip)))
+            {
+                Notify("自动更新 Hosts 失败", "没有可用线路，已保留现有 Hosts 标记区块。", "warn");
+                return false;
+            }
+            var entries = await ApplyHostsBlockAsync(scan).ConfigureAwait(false);
+            Notify("Hosts 已自动更新", $"{entries} 条优选 IP 已刷新并写入 Hosts。", "success");
+            return true;
+        }
+        finally
+        {
+            lock (_gate) { _scanning = false; _accelerating = false; }
+        }
+    }
+
     public async Task HostsApplyAsync(CancellationToken ct = default)
     {
         ScanResult? scan;
@@ -214,7 +263,7 @@ public sealed class AppCore
             if (!scan.Domains.Any(d => d.Ok && !string.IsNullOrEmpty(d.Ip))) throw new InvalidOperationException("没有可用的优选 IP，未修改 Hosts；请检查网络后重试");
         }
         var entries = await ApplyHostsBlockAsync(scan).ConfigureAwait(false);
-        Notify("Hosts 已写入", $"{entries} 条优选记录已生效；修改前已自动备份，可随时恢复。", "success");
+        Notify("Hosts 已写入", $"{entries} 条优选记录已生效；修改前已自动备份。", "success");
     }
 
     public async Task HostsRemoveAsync()
@@ -225,21 +274,6 @@ public sealed class AppCore
         lock (_gate) _hostsAppliedAt = 0;
         SaveState();
         Notify("已停止 Hosts 加速", "仅移除了 GitHubGreen 标记区块，其他 Hosts 记录保持不变。", "success");
-    }
-
-    public async Task HostsRestoreAsync(string backupName)
-    {
-        if (string.IsNullOrWhiteSpace(backupName) || Path.GetFileName(backupName) != backupName || !backupName.EndsWith(".bak"))
-            throw new ArgumentException("备份文件名无效");
-        var path = Path.Combine(_backupsDir, backupName);
-        if (!File.Exists(path)) throw new FileNotFoundException("备份不存在");
-        var content = File.ReadAllText(path);
-        await ReplaceHostsContentAsync(content).ConfigureAwait(false);
-        long appliedAt = 0;
-        try { appliedAt = HostsService.ManagedInfo(HostsService.ReadHosts(_hostsPath)).updatedAt; } catch { }
-        lock (_gate) _hostsAppliedAt = appliedAt;
-        SaveState();
-        Notify("Hosts 已恢复", $"已恢复备份 {HostsService.FormatBackupName(backupName)}；恢复前的文件也已自动备份。", "success");
     }
 
     private Task ReplaceHostsContentAsync(string desired)

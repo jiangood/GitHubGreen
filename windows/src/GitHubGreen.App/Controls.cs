@@ -591,6 +591,89 @@ internal sealed class PillBadge : Control
     }
 }
 
+internal sealed class ToggleSwitch : Control
+{
+    private bool _checked;
+    private bool _hover;
+
+    public event EventHandler? CheckedChanged;
+
+    public bool Checked
+    {
+        get => _checked;
+        set
+        {
+            if (_checked == value) return;
+            _checked = value;
+            AccessibleDescription = _checked ? "已开启" : "已关闭";
+            Invalidate();
+            CheckedChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    public ToggleSwitch()
+    {
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
+        BackColor = Color.Transparent;
+        Size = new Size(52, 28);
+        Cursor = Cursors.Hand;
+        TabStop = true;
+        AccessibleRole = AccessibleRole.CheckButton;
+        AccessibleDescription = "已关闭";
+    }
+
+    protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); _hover = true; Invalidate(); }
+    protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); _hover = false; Invalidate(); }
+    protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+    protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
+
+    protected override void OnClick(EventArgs e)
+    {
+        base.OnClick(e);
+        Checked = !Checked;
+        if (CanFocus) Focus();
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.KeyCode == Keys.Space || e.KeyCode == Keys.Enter)
+        {
+            Checked = !Checked;
+            e.Handled = true;
+            e.SuppressKeyPress = true;
+        }
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        if (Width <= 0 || Height <= 0) return;
+        Theme.PaintBackdrop(this, g);
+        float scale = Theme.Scale(this);
+        float trackHeight = Math.Min(Height - 2f, 24f * scale);
+        var track = new RectangleF(0.5f, (Height - trackHeight) / 2f, Width - 1f, trackHeight);
+        Color fill = _checked
+            ? (_hover ? Theme.Accent : Theme.Accent2)
+            : (_hover ? Color.FromArgb(35, 58, 48) : Color.FromArgb(27, 46, 38));
+        Color border = _checked ? Theme.Accent : Theme.BorderStrong;
+        Theme.FillRoundRect(g, track, trackHeight / 2f, fill, border);
+
+        float pad = 3f * scale;
+        float knob = Math.Max(1f, trackHeight - pad * 2f);
+        float knobX = _checked ? track.Right - pad - knob : track.Left + pad;
+        using (var knobBrush = new SolidBrush(_checked ? Theme.AccentInk : Theme.Text2))
+            g.FillEllipse(knobBrush, knobX, track.Top + pad, knob, knob);
+
+        if (Focused && ShowFocusCues)
+        {
+            using var path = Theme.RoundRect(new RectangleF(1.5f, 1.5f, Width - 3f, Height - 3f), Math.Min(Height / 2f, 8f * scale));
+            using var pen = new Pen(Color.FromArgb(190, Theme.Accent3), 1f) { DashStyle = DashStyle.Dot };
+            g.DrawPath(pen, path);
+        }
+    }
+}
+
 internal sealed class MetricTile : Control
 {
     private string _title = "";

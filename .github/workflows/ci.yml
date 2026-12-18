@@ -67,6 +67,11 @@ jobs:
           java-version: '17'
           cache: gradle
 
+      - name: Install Windows installer tools (NSIS)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nsis >/dev/null
+
       - name: Setup Android SDK (preinstalled on runner)
         shell: bash
         run: |
@@ -92,7 +97,7 @@ jobs:
           key: gradle-${{ runner.os }}-${{ hashFiles('android/**/*.gradle*', 'android/gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: gradle-${{ runner.os }}-
 
-      - name: Build Windows zip, Android APK and checksums
+      - name: Build Windows installer zip, Android APK and checksums
         env:
           ANDROID_ONLINE: '1'
         run: ./scripts/build.sh
@@ -109,6 +114,7 @@ jobs:
           retention-days: 7
           if-no-files-found: error
           path: |
-            dist/GitHubGreen-*.exe
+            dist/GitHubGreen-*-windows-amd64.zip
+            dist/GitHubGreen-*-windows-amd64-setup.exe
             dist/GitHubGreen-*-android.apk
             dist/SHA256SUMS.txt

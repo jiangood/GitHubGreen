@@ -1,4 +1,15 @@
-# 验证记录（2.8.0）
+# 验证记录（2.8.1）
+
+## Windows 安装版、开机启动开关、30 分钟刷新与移除恢复（2.8.1）
+
+- **安装版**：新增 `windows/installer/installer.nsi`（NSIS 3 Unicode，MUI2 中英文），当前用户安装到 `%LOCALAPPDATA%\Programs\GitHubGreen`，安装为固定名 `GitHubGreen.exe`，创建开始菜单/桌面快捷方式与 `HKCU` 卸载项；卸载时停止运行实例并清理启动项、快捷方式、注册表项与安装文件（保留数据目录）。安装程序不再默认写入启动项，并清理旧版本残留。
+- **开机启动开关**：单页「数据与程序」卡片新增自绘 `ToggleSwitch`（「开机自动启动」，默认关闭）；Core 新增 `StartupService`（`Microsoft.Win32.Registry` 读写 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\GitHubGreen`）与持久化 `AutoStart` 字段（默认 `false`），通过 `AppCore.SetAutoStart` 切换，启动时按持久化设置同步。
+- **30 分钟刷新**：`MainForm` 在 `Load` 时启动 30 分钟定时器，仅在 Hosts 加速开启时调用 `AppCore.AutoRefreshHostsAsync()` 重新测速并更新 Hosts 标记区块，无可用线路则保留现有区块并提示；手动操作与自动刷新通过 Core 的 `_scanning/_accelerating` 互斥。
+- **去掉恢复功能**：移除单页 Hosts 卡片里的备份下拉框、恢复按钮、`BackupVm` 与 `BtnHostsRestore_Click`，移除 `AppCore.HostsRestoreAsync` 和 `HostsInfo.Backups`；自动备份、数量裁剪与 Core 辅助方法保留，界面与文档不再提供应用内恢复入口。
+- **发布 zip 与更新**：`scripts/build-windows.sh` 先发布 WinForms 程序，再调用 `makensis` 生成 `dist/GitHubGreen-2.8.1-windows-amd64-setup.exe`，最后打包根目录平铺的 `dist/GitHubGreen-2.8.1-windows-amd64.zip`（含 setup exe、`README.md`、`LICENSE`、`VERSION`、`使用说明.txt`，无嵌套目录）；`UpdateService.PickWindowsAsset` 选择 `-windows-amd64.zip`，`DownloadAsync` 仅接受 zip 并下载到数据目录 `updates/`；CI `package` 与 Release 工作流在 Ubuntu Runner 安装 `nsis`。
+- **验证**：`./scripts/test.sh` 通过（`net8.0` 18 项测试，含新增 `AppCore_AutoRefresh_SkipsWhenHostsNotAccelerated`、`AppCore_AutoStart_DefaultsOffAndPersists` 与 30 分钟常量断言；WinForms `net48` 单页编译 0 警告 0 错误）；`SKIP_ANDROID=1 ./scripts/build.sh` 成功生成 NSIS 安装程序与发布 zip，`unzip -l` 确认根目录平铺且包含 setup exe，`SHA256SUMS.txt` 校验通过。
+- **未在本容器执行**：真实 Windows 下的 NSIS 安装/卸载界面、开始菜单与桌面快捷方式、开机启动开关与注册表 Run 项、登录后自动启动、30 分钟实际等待后的 Hosts 自动刷新（含 UAC 授权提示）需在 Windows 实机确认。
+
 
 ## 双端更新确认、Windows exe 自动下载与单页 UI（2.8.0）
 

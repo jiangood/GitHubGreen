@@ -47,11 +47,11 @@ public sealed class CoreLogicTests
         """);
         Assert.True(root.TryGetProperty("assets", out var assets));
         var asset = UpdateService.PickWindowsAsset(assets);
-        Assert.Equal("https://example.com/GitHubGreen-2.0.0.exe", asset);
+        Assert.Equal("https://example.com/app.zip", asset);
 
-        Assert.Equal("https://example.com/GitHubGreen-2.0.0.exe", UpdateService.GetDownloadUrl(new UpdateInfo
+        Assert.Equal("https://example.com/app.zip", UpdateService.GetDownloadUrl(new UpdateInfo
         {
-            AssetUrl = "https://example.com/GitHubGreen-2.0.0.exe",
+            AssetUrl = "https://example.com/app.zip",
             ReleaseUrl = "https://example.com/release",
         }));
         Assert.Equal("https://example.com/release", UpdateService.GetDownloadUrl(new UpdateInfo

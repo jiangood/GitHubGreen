@@ -74,7 +74,7 @@ jobs:
       - name: Install archive tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y zip unzip >/dev/null
+          sudo apt-get install -y zip unzip nsis >/dev/null
 
       - name: Cache Gradle wrapper & dependencies
         uses: actions/cache@v4
@@ -112,7 +112,7 @@ jobs:
       - name: Test C# Core & WinForms compile
         run: ./scripts/test.sh
 
-      - name: Build Windows zip, Android APK and checksums
+      - name: Build Windows installer zip, Android APK and checksums
         env:
           ANDROID_ONLINE: '1'
         run: ./scripts/build.sh
@@ -135,6 +135,6 @@ jobs:
           prerelease: ${{ contains(steps.version.outputs.version, '-') }}
           fail_on_unmatched_files: true
           files: |
-            dist/GitHubGreen-${{ steps.version.outputs.version }}.exe
+            dist/GitHubGreen-${{ steps.version.outputs.version }}-windows-amd64.zip
             dist/GitHubGreen-${{ steps.version.outputs.version }}-android.apk
             dist/SHA256SUMS.txt

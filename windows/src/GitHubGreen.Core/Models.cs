@@ -80,7 +80,6 @@ public sealed class HostsInfo
     public long AppliedAt { get; set; }
     public bool Writable { get; set; }
     public bool NeedsElevation { get; set; }
-    public List<BackupInfo> Backups { get; set; } = new();
 }
 
 public sealed class BusyInfo
@@ -101,6 +100,7 @@ public sealed class PlatformInfo
 public sealed class AppState
 {
     public string Version { get; set; } = AppInfo.Version;
+    public bool AutoStart { get; set; }
     public PlatformInfo Platform { get; set; } = new();
     public HostsInfo Hosts { get; set; } = new();
     public ScanResult? Scan { get; set; }
@@ -112,6 +112,7 @@ public sealed class PersistedState
 {
     public ScanResult? Scan { get; set; }
     public long HostsAppliedAt { get; set; }
+    public bool AutoStart { get; set; }
 }
 
 public static class TimeUtil

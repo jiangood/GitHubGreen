@@ -18,8 +18,8 @@ public sealed class MainForm : Form
     private readonly Timer _liveTimer;
     private readonly Timer _noticeTimer;
     private readonly Timer _updateCheckTimer;
+    private readonly Timer _autoRefreshTimer;
     private readonly bool _autoCheckUpdate;
-    private readonly List<BackupVm> _backupVms = new();
 
     private readonly PageHeader _header = new();
     private readonly ScrollHost _scrollMain = new();
@@ -39,9 +39,6 @@ public sealed class MainForm : Form
     private readonly PillBadge _hostsBadge = new();
     private readonly RoundedTextField _hostsPath = new();
     private readonly WrappedLabel _hostsMeta = new();
-    private readonly LayoutPanel _hostsBackupRow = new();
-    private readonly ThemedDropDown _hostsBackupDrop = new();
-    private readonly PillButton _btnHostsRestore = new();
     private readonly WrappedLabel _hostsNote = new();
 
     // Routes.
@@ -62,16 +59,16 @@ public sealed class MainForm : Form
     private readonly RoundedTextField _dataPath = new();
     private readonly PillButton _btnOpenData = new();
     private readonly PillButton _btnQuit = new();
+    private readonly ToggleSwitch _autoStartToggle = new();
 
     private bool _busyLocal;
     private bool _autoUpdateStarted;
     private bool _updateBusy;
     private bool _downloading;
     private long _lastScanAt = -1;
-    private string _lastBackupSignature = "";
-    private string _selectedBackup = "";
     private long _downloadDone;
     private long _downloadTotal;
+    private bool _syncingAutoStart;
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
@@ -110,13 +107,11 @@ public sealed class MainForm : Form
         AutoScaleMode = AutoScaleMode.Dpi;
 
         _core.Notified += OnCoreNotified;
-        _hostsBackupDrop.SelectedValueChanged += (_, _) =>
-        {
-            if (_hostsBackupDrop.SelectedValue is BackupVm vm) _selectedBackup = vm.Name;
-        };
 
         _liveTimer = new Timer { Interval = 1000 };
         _liveTimer.Tick += (_, _) => RefreshLive();
+        _autoRefreshTimer = new Timer { Interval = AppCore.AutoRefreshIntervalMinutes * 60 * 1000 };
+        _autoRefreshTimer.Tick += AutoRefreshTimer_Tick;
         _noticeTimer = new Timer { Interval = 6000 };
         _noticeTimer.Tick += (_, _) =>
         {
@@ -130,11 +125,13 @@ public sealed class MainForm : Form
         Load += (_, _) =>
         {
             _liveTimer.Start();
+            _autoRefreshTimer.Start();
             RefreshAll();
         };
         FormClosed += (_, _) =>
         {
             _liveTimer.Stop();
+            _autoRefreshTimer.Stop();
             _noticeTimer.Stop();
             _updateCheckTimer.Stop();
             _core.Notified -= OnCoreNotified;
@@ -378,7 +375,7 @@ public sealed class MainForm : Form
         // Hosts card.
         var hostsCard = new CardPanel();
         _hostsBadge.SetBadge("未写入", BadgeTone.Neutral, true);
-        hostsCard.AddRow(MakeCardHeader("Hosts 详情与备份", _hostsBadge), 12);
+        hostsCard.AddRow(MakeCardHeader("Hosts 详情", _hostsBadge), 12);
 
         var pathRow = new LayoutPanel { Dock = DockStyle.Top, ColumnCount = 2, RowCount = 1 };
         pathRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
@@ -403,37 +400,6 @@ public sealed class MainForm : Form
         _hostsMeta.Margin = new Padding(0);
         hostsCard.AddRow(_hostsMeta, 8);
 
-        _hostsBackupRow.Dock = DockStyle.Top;
-        _hostsBackupRow.ColumnCount = 3;
-        _hostsBackupRow.RowCount = 1;
-        _hostsBackupRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        _hostsBackupRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        _hostsBackupRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        _hostsBackupRow.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        _hostsBackupRow.Visible = false;
-        var backupLabel = MakeLabel("恢复历史备份", AppFonts.Small, Theme.Muted);
-        backupLabel.Anchor = AnchorStyles.Left;
-        backupLabel.Margin = new Padding(0, 0, 8, 0);
-        _hostsBackupDrop.Width = 260;
-        _hostsBackupDrop.Height = 34;
-        _hostsBackupDrop.Anchor = AnchorStyles.Left;
-        _hostsBackupDrop.Margin = new Padding(0, 0, 8, 0);
-        _hostsBackupDrop.AccessibleName = "选择历史备份";
-        _hostsBackupDrop.TabIndex = 5;
-        _btnHostsRestore.Text = "恢复";
-        _btnHostsRestore.Kind = ButtonKind.Secondary;
-        _btnHostsRestore.IconKind = IconKind.None;
-        _btnHostsRestore.Width = 76;
-        _btnHostsRestore.Height = 34;
-        _btnHostsRestore.Margin = new Padding(0);
-        _btnHostsRestore.AccessibleName = "恢复 Hosts 备份";
-        _btnHostsRestore.TabIndex = 6;
-        _btnHostsRestore.Click += BtnHostsRestore_Click;
-        _hostsBackupRow.Controls.Add(backupLabel, 0, 0);
-        _hostsBackupRow.Controls.Add(_hostsBackupDrop, 1, 0);
-        _hostsBackupRow.Controls.Add(_btnHostsRestore, 2, 0);
-        hostsCard.AddRow(_hostsBackupRow, 10);
-
         _hostsNote.Text = "仅替换 # GitHubGreen Start/End 标记区块；不启动代理、不修改 Git；修改前自动备份（最多 30 份）。";
         _hostsNote.Font = AppFonts.Small;
         _hostsNote.ForeColor = Theme.Faint;
@@ -457,7 +423,7 @@ public sealed class MainForm : Form
         var updateCard = new CardPanel();
         _updateBadge.SetBadge("未检查", BadgeTone.Neutral, true);
         updateCard.AddRow(MakeCardHeader("软件更新", _updateBadge), 10);
-        _updateText.Text = "自动检查更新；同意后自动下载新版 exe 到当前目录。";
+        _updateText.Text = "自动检查更新；同意后自动下载新版安装包到数据目录。";
         _updateText.Font = AppFonts.Base;
         _updateText.ForeColor = Theme.Text2;
         _updateText.Dock = DockStyle.Top;
@@ -488,13 +454,13 @@ public sealed class MainForm : Form
         _btnCheckUpdate.AccessibleName = "检查更新";
         _btnCheckUpdate.TabIndex = 2;
         _btnCheckUpdate.Click += BtnCheckUpdate_Click;
-        _btnDownloadUpdate.Text = "下载新版 exe";
+        _btnDownloadUpdate.Text = "下载更新包";
         _btnDownloadUpdate.Kind = ButtonKind.Primary;
         _btnDownloadUpdate.IconKind = IconKind.Download;
         _btnDownloadUpdate.Width = 156;
         _btnDownloadUpdate.Height = 38;
         _btnDownloadUpdate.Visible = false;
-        _btnDownloadUpdate.AccessibleName = "下载新版 exe";
+        _btnDownloadUpdate.AccessibleName = "下载更新包";
         _btnDownloadUpdate.TabIndex = 3;
         _btnDownloadUpdate.Click += BtnDownloadUpdate_Click;
         _btnOpenDownload.Text = "打开下载页";
@@ -513,14 +479,28 @@ public sealed class MainForm : Form
             _updateButtonsRow.Controls.Add(btn);
         }
         updateCard.AddRow(_updateButtonsRow, 10);
-        var updateNote = MakeWrapped("检测到新版本会先询问；同意后自动下载独立 exe 到当前目录（不下载 zip），下载完成后运行新版本 exe 即可。", AppFonts.Small, Theme.Faint);
+        var updateNote = MakeWrapped("检测到新版本会先询问；同意后自动下载 Windows 安装包 zip 到数据目录 updates/，解压并运行其中的 setup exe 即可覆盖升级。", AppFonts.Small, Theme.Faint);
         updateCard.AddLastRow(updateNote);
         mainStack.Add(updateCard, 12);
 
         var dataCard = new CardPanel();
-        _portableBadge.SetBadge("绿色便携", BadgeTone.Success, false);
+        _portableBadge.SetBadge("程序目录", BadgeTone.Success, false);
         dataCard.AddRow(MakeCardHeader("数据与程序", _portableBadge), 10);
         var dataBody = new StackPanel { Dock = DockStyle.Top };
+        var startupRow = new LayoutPanel { Dock = DockStyle.Top, ColumnCount = 2, RowCount = 1 };
+        startupRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        startupRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        startupRow.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        var startupLabels = new StackPanel { Dock = DockStyle.Top };
+        startupLabels.Add(MakeLabel("开机自动启动", AppFonts.Base, Theme.Text), 3);
+        startupLabels.Add(MakeLabel("登录 Windows 后自动启动（默认关闭）", AppFonts.Small, Theme.Muted), 0);
+        _autoStartToggle.AccessibleName = "开机自动启动";
+        _autoStartToggle.Anchor = AnchorStyles.Right;
+        _autoStartToggle.Margin = new Padding(12, 2, 0, 0);
+        _autoStartToggle.CheckedChanged += AutoStartToggle_CheckedChanged;
+        startupRow.Controls.Add(startupLabels, 0, 0);
+        startupRow.Controls.Add(_autoStartToggle, 1, 0);
+        dataBody.Add(startupRow, 14);
         var dataLabel = MakeLabel("数据目录", AppFonts.Small, Theme.Muted);
         dataBody.Add(dataLabel, 6);
         _dataPath.Dock = DockStyle.Top;
@@ -568,7 +548,6 @@ public sealed class MainForm : Form
             var st = _core.State;
             RefreshSettingsMeta(st);
             RefreshRoutes(st);
-            RefreshHostsBackups(st);
             RefreshLive();
             _scrollMain.RelayoutContent();
         }
@@ -582,8 +561,9 @@ public sealed class MainForm : Form
     {
         var arch = st.Platform.Arch == "amd64" ? "Windows x64" : $"Windows {st.Platform.Arch}";
         _statusBar.SetFooter($"v{st.Version} · {arch} · 关闭窗口即退出 · 不驻留托盘");
-        SetPill(_portableBadge, st.Platform.Portable ? "绿色便携" : "用户目录", st.Platform.Portable ? BadgeTone.Success : BadgeTone.Neutral, false);
+        SetPill(_portableBadge, st.Platform.Portable ? "程序目录" : "用户目录", st.Platform.Portable ? BadgeTone.Success : BadgeTone.Neutral, false);
         if (_dataPath.Box.Text != st.Platform.DataDir) _dataPath.Box.Text = st.Platform.DataDir;
+        SyncAutoStartToggle(st.AutoStart);
     }
 
     private void RefreshRoutes(AppState st)
@@ -607,26 +587,6 @@ public sealed class MainForm : Form
         SetPill(_routesBadge, $"{ok.Count} / {scan.Domains.Count} 可用", tone, true);
         _metricRoutes.SetContent("可用线路", $"{ok.Count} / {scan.Domains.Count}", ok.Count > 0 ? $"最快 {ok.Min(d => d.LatencyMs)} ms" : "无可用线路");
         _metricTime.SetContent("最近测速", FormatClock(scan.At), $"{FormatDate(scan.At)} · 耗时 {scan.DurationMs / 1000.0:0.0} 秒");
-    }
-
-    private void RefreshHostsBackups(AppState st)
-    {
-        var sig = string.Join("|", st.Hosts.Backups.Select(b => $"{b.Name}:{b.ModTime}:{b.Size}"));
-        if (sig == _lastBackupSignature) return;
-        _lastBackupSignature = sig;
-        _backupVms.Clear();
-        var items = new List<DropdownItem>();
-        foreach (var b in st.Hosts.Backups)
-        {
-            var vm = new BackupVm { Name = b.Name, Display = $"{HostsService.FormatBackupName(b.Name)} · {FormatBytes(b.Size)}" };
-            _backupVms.Add(vm);
-            items.Add(new DropdownItem { Value = vm, Text = vm.Display });
-        }
-        var selected = _backupVms.FirstOrDefault(b => b.Name == _selectedBackup) ?? _backupVms.FirstOrDefault();
-        if (selected != null) _selectedBackup = selected.Name;
-        _hostsBackupDrop.SetItems(items, selected);
-        _hostsBackupRow.Visible = _backupVms.Count > 0;
-        _hostsBackupRow.Parent?.PerformLayout();
     }
 
     private void RefreshLive()
@@ -676,7 +636,6 @@ public sealed class MainForm : Form
         _metricHosts.SetContent("Hosts 状态", applied ? "已生效" : "未写入", applied ? $"{hosts.Entries} 条记录" : "—", applied ? Theme.Accent3 : Theme.Text);
 
         SetTextSafe(_hostsPath.Box, hosts.Path);
-        _btnHostsRestore.Enabled = !busy;
         if (applied)
         {
             SetPill(_hostsBadge, "已写入", BadgeTone.Success, true);
@@ -715,11 +674,11 @@ public sealed class MainForm : Form
                     if (!string.IsNullOrEmpty(u.DownloadedPath))
                         lines.Add("已下载到：" + u.DownloadedPath);
                     else
-                        lines.Add("同意后自动下载新版 exe 到当前目录（仅 exe，不下载 zip）。");
+                        lines.Add("同意后自动下载新版安装包 zip 到数据目录 updates/，解压后运行 setup exe 覆盖升级。");
                 }
                 else
                 {
-                    lines.Add("未找到可用的 exe 下载地址，请打开 Release 页面手动下载。");
+                    lines.Add("未找到可用的安装包下载地址，请打开 Release 页面手动下载。");
                 }
                 text = string.Join("\n", lines);
                 badgeText = $"可更新 v{u.LatestVersion}";
@@ -736,7 +695,7 @@ public sealed class MainForm : Form
                 badgeTone = BadgeTone.Danger;
                 break;
             default:
-                text = "自动检查更新；同意后自动下载新版 exe 到当前目录。";
+                text = "自动检查更新；同意后自动下载新版安装包到数据目录。";
                 badgeText = "未检查";
                 badgeTone = BadgeTone.Neutral;
                 break;
@@ -751,7 +710,7 @@ public sealed class MainForm : Form
         bool buttonsChanged = false;
         if (_btnDownloadUpdate.Visible != hasUrl) { _btnDownloadUpdate.Visible = hasUrl; buttonsChanged = true; }
         _btnDownloadUpdate.Enabled = hasUrl && !busy && !_updateBusy;
-        SetButtonText(_btnDownloadUpdate, _downloading ? "正在下载…" : (hasUrl && !string.IsNullOrEmpty(u.DownloadedPath) ? "重新下载 exe" : "下载新版 exe"));
+        SetButtonText(_btnDownloadUpdate, _downloading ? "正在下载…" : (hasUrl && !string.IsNullOrEmpty(u.DownloadedPath) ? "重新下载更新包" : "下载更新包"));
         if (_btnOpenDownload.Visible != hasUrl) { _btnOpenDownload.Visible = hasUrl; buttonsChanged = true; }
         _btnOpenDownload.Enabled = hasUrl && !busy && !_updateBusy;
         if (buttonsChanged) _updateButtonsRow.PerformLayout();
@@ -796,6 +755,48 @@ public sealed class MainForm : Form
 
     // ------------------------------------------------------------------ events
 
+    private void SyncAutoStartToggle(bool enabled)
+    {
+        if (_autoStartToggle.Checked == enabled) return;
+        _syncingAutoStart = true;
+        try { _autoStartToggle.Checked = enabled; }
+        finally { _syncingAutoStart = false; }
+    }
+
+    private void AutoStartToggle_CheckedChanged(object? sender, EventArgs e)
+    {
+        if (_syncingAutoStart) return;
+        try
+        {
+            _core.SetAutoStart(_autoStartToggle.Checked);
+            ShowNotice(_autoStartToggle.Checked ? "已开启开机启动" : "已关闭开机启动",
+                _autoStartToggle.Checked ? "登录 Windows 后会自动启动 GitHubGreen。" : "已移除开机启动项。", "success");
+        }
+        catch (Exception ex)
+        {
+            SyncAutoStartToggle(_core.AutoStart);
+            ShowNotice("更新开机启动失败", ex.Message, "error");
+        }
+    }
+
+    private async void AutoRefreshTimer_Tick(object? sender, EventArgs e)
+    {
+        if (_busyLocal || _updateBusy) return;
+        try
+        {
+            if (!_core.State.Hosts.Applied) return;
+            await _core.AutoRefreshHostsAsync();
+        }
+        catch (Exception ex)
+        {
+            ShowNotice("自动更新 Hosts 失败", ex.Message, "error");
+        }
+        finally
+        {
+            if (!IsDisposed) RefreshAll();
+        }
+    }
+
     private async void BtnToggle_Click(object? sender, EventArgs e)
     {
         if (_core.State.Hosts.Applied)
@@ -828,16 +829,6 @@ public sealed class MainForm : Form
         {
             ShowNotice("复制失败", ex.Message, "error");
         }
-    }
-
-    private async void BtnHostsRestore_Click(object? sender, EventArgs e)
-    {
-        if (_hostsBackupDrop.SelectedValue is not BackupVm backup)
-        {
-            ShowNotice("未选择备份", "请先选择要恢复的备份。", "warn");
-            return;
-        }
-        await RunActionAsync(() => _core.HostsRestoreAsync(backup.Name), "恢复 Hosts 失败");
     }
 
     private void BtnOpenData_Click(object? sender, EventArgs e)
@@ -899,7 +890,7 @@ public sealed class MainForm : Form
     {
         if (IsDisposed) return;
         if (string.IsNullOrEmpty(UpdateService.GetDownloadUrl(u))) return;
-        var message = $"发现新版本 v{u.LatestVersion}（当前 v{u.CurrentVersion}）。\n\n是否立即下载新版 exe 到当前程序目录？\n（仅下载独立 exe，不下载 zip 包）";
+        var message = $"发现新版本 v{u.LatestVersion}（当前 v{u.CurrentVersion}）。\n\n是否立即下载新版 Windows 安装包（zip）到数据目录？\n（解压后运行其中的 setup exe 即可覆盖升级）";
         var result = MessageBox.Show(this, message, "GitHubGreen 自动更新", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1);
         if (result != DialogResult.Yes)
         {
@@ -915,7 +906,7 @@ public sealed class MainForm : Form
         _downloadDone = 0;
         _downloadTotal = 0;
         RefreshLive();
-        ShowNotice("开始下载更新", "正在下载新版 exe 到当前目录…", "info");
+        ShowNotice("开始下载更新", "正在下载新版安装包到数据目录…", "info");
         try
         {
             var path = await _core.DownloadUpdateAsync((done, total) =>
@@ -933,7 +924,7 @@ public sealed class MainForm : Form
                 catch { }
             });
             if (IsDisposed) return;
-            ShowNotice("下载完成", $"新版 exe 已保存到 {path}", "success");
+            ShowNotice("下载完成", $"新版安装包已保存到 {path}，解压后运行 setup exe 即可覆盖升级", "success");
         }
         catch (Exception ex)
         {
@@ -1125,11 +1116,4 @@ public sealed class MainForm : Form
         while (value >= 1024 && unit < units.Length - 1) { value /= 1024; unit++; }
         return unit == 0 ? $"{bytes} B" : $"{value:0.0} {units[unit]}";
     }
-}
-
-public sealed class BackupVm
-{
-    public string Name { get; set; } = "";
-    public string Display { get; set; } = "";
-    public override string ToString() => Display;
 }

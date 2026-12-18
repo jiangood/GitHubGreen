@@ -1,5 +1,15 @@
 # 更新日志
 
+## [2.8.1] - 2026-12-18
+
+### Windows 安装版、开机启动开关与定时刷新
+- Windows 端改为 NSIS 安装版：新增 `windows/installer/installer.nsi`，当前用户安装到 `%LOCALAPPDATA%\Programs\GitHubGreen`，创建开始菜单/桌面快捷方式与 `HKCU` 卸载项；固定安装为 `GitHubGreen.exe`，卸载时清理启动项、快捷方式与程序文件（保留 Hosts 标记区块与数据目录）。
+- 发布产物恢复为 `dist/GitHubGreen-<版本>-windows-amd64-setup.exe` 与根目录平铺的 `dist/GitHubGreen-<版本>-windows-amd64.zip`（内含 setup exe 与说明文档）；GitHub Release 上传该 zip，CI/Release 在 Ubuntu 任务安装 NSIS；Windows 更新检查重新选择 `-windows-amd64.zip` 安装包并下载到数据目录 `updates/`，界面文案改为「下载更新包」，不自动解压或运行安装程序。
+- 开机启动改为设置开关：单页「数据与程序」卡片新增自绘 `ToggleSwitch`（「开机自动启动」），**默认关闭**；开启时写入 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\GitHubGreen`，关闭或卸载时移除，状态持久化到 `state.json`；安装程序不再默认写入启动项并清理旧残留。
+- 新增 Hosts 定时刷新：Hosts 加速开启且程序运行期间，每隔 30 分钟自动重新测速并更新 `# GitHubGreen Start/End` 标记区块；新增 Core `AutoRefreshHostsAsync` 与界面定时器，无可用线路时保留原区块并提示。
+- 去掉 Hosts 历史备份恢复功能：移除单页 Hosts 卡片中的备份下拉框/恢复按钮、`BackupVm`、`HostsRestoreAsync` 与状态中的备份列表；自动备份文件仍保留用于人工兜底。
+- 新增 `StartupService` 与 `AppCore_AutoStart_DefaultsOffAndPersists`、`AppCore_AutoRefresh_SkipsWhenHostsNotAccelerated` 测试；同步更新 README、使用说明、验证记录与版本号至 2.8.1。
+
 ## [2.8.0] - 2026-12-18
 
 ### 双端更新确认与 Windows 自动下载 exe
